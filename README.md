@@ -15,7 +15,7 @@ flowchart BT
 | to read its source | `shiori` (a place in the tokens), `dansa` (blocks by indentation) |
 | control flow | `nagare` (return, break, failure, trap), `tomarigi` (a body that stops and goes on), `koutai` (threads that take turns), `atosaki` (the way a fault came) |
 | numbers | `haba` (fixed widths), `keta` (any size), `shousuu` (a Float in digits) |
-| values | `sekijun` (a table in order), `namamoji` (text of any bytes), `kiokuiki` (memory with addresses), `moyou` (patterns), `yobisaki` (classes) |
+| values | `sekijun` (a table in order), `namamoji` (text of any bytes), `yomikae` (text to bytes and back in every encoding, half characters included), `kiokuiki` (memory with addresses), `moyou` (patterns), `yobisaki` (classes) |
 | the machine | `yado` (files, sockets, clocks), `haken` (child programs), `mihari` (what is ready), `mochimono` (its variables) |
 | to run | `kumiki` (forms to values), `kura` (parse once), `touketsu` (freeze to a file), `tanzou` (machine code) |
 | to choose how close it runs to its own language | `kurai` |

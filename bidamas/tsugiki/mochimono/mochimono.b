@@ -90,7 +90,7 @@ test "a variable the guest sets is seen by the guest, and this program's own sta
   assert not empty?(variables)
   assert variable_put("YADO_NONE", "a=b")
   assert setting("YADO_NONE") == [true, "a=b"]
-  assert getenv("YADO_NONE").nil?
+  assert not any?((v) -> starts_with?(v, "YADO_NONE="), given_variables)
   assert member?("YADO_NONE=a=b", variables)
   assert member?(%w[YADO_NONE a=b], variable_pairs)
   assert variable_put("YADO_NONE", nil)

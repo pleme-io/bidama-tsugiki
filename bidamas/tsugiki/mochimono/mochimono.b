@@ -81,6 +81,40 @@ def setting(name)
   end
 end
 
+KEEPERS = %w[/bin /usr/bin]
+
+@doc """
+BY_NAME: whether a program asked for in `/bin` or `/usr/bin` that is not there is looked for by its name. Off, a path is only a path, as the machine itself has it.
+"""
+BY_NAME = cell(true)
+
+@doc """
+found_here: where a program is on this machine. A bare name is looked for in the guest's `PATH`, as C's `posix_spawnp` does, whatever variables the program itself is given. A path in `/bin` or `/usr/bin` that this machine does not have goes by its name while `BY_NAME` holds, for a machine that keeps its programs elsewhere.
+
+    found_here("/nowhere/at/all") #=> "/nowhere/at/all"
+"""
+def found_here(program)
+  if contains?(program, "/") and
+      (
+        path_exists(program) or
+        not cell_get(BY_NAME) or
+        not member?(path_dirname(program), KEEPERS)
+      )
+    program
+  else
+    name = path_basename(program)
+    dir = find(
+      split(setting("PATH")[1], ":"),
+      (d) -> d != "" and path_exists("#{d}/#{name}")
+    )
+    if dir.nil?
+      program
+    else
+      "#{dir}/#{name}"
+    end
+  end
+end
+
 test "a variable the guest sets is seen by the guest, and this program's own stay", {
   kind: :integration,
   allow: %i[environment process]
@@ -97,4 +131,26 @@ test "a variable the guest sets is seen by the guest, and this program's own sta
   assert setting("YADO_NONE") == [false, ""]
   assert not variable_put("A=B", "x")
   cell_put(VARS, nil)
+end
+
+test "a program is found by its name where the machine keeps it, and a path is only a path when that is off", {
+  kind: :integration,
+  allow: %i[entropy environment filesystem process]
+}
+  dir = temp_dir("mochimono")
+  write_file("#{dir}/only-here", "")
+  variable_put("PATH", "/nowhere:#{dir}")
+  held = "#{dir}/only-here"
+  assert found_here("only-here") == held
+  assert found_here("/bin/only-here") == held
+  assert found_here("/usr/bin/only-here") == held
+  assert found_here("/opt/only-here") == "/opt/only-here"
+  assert found_here(held) == held
+  assert found_here("/bin/not-anywhere") == "/bin/not-anywhere"
+  cell_put(BY_NAME, false)
+  assert found_here("/bin/only-here") == "/bin/only-here"
+  assert found_here("only-here") == held
+  cell_put(BY_NAME, true)
+  cell_put(VARS, nil)
+  rm_rf(dir)
 end

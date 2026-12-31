@@ -89,6 +89,10 @@ def other_way(x)
   [x]
 end
 
+test "the two ways of the next test are two functions with two answers"
+  assert [one_way("x"), other_way("x")] == ["x", ["x"]]
+end
+
 test "a value is kept for the function that made it, and not read by another", {
   kind: :integration,
   allow: %i[entropy filesystem]

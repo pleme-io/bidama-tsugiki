@@ -1455,3 +1455,94 @@ end
 test "given"
   assert given(["a"]) == ["a"]
 end
+
+test "a file is cut, grown and moved, and a missing one is refused"
+  dir = temp_dir("yado-cut")
+  put_whole("#{dir}/a", [1, 2, 3])
+  f = opened("#{dir}/a", %w[reads writes])[1]
+  assert cut_to(f, 1) == 0
+  assert whole("#{dir}/a") == [0, [1]]
+  assert cut_to(f, 3) == 0
+  assert whole("#{dir}/a") == [0, [1, 0, 0]]
+  assert cut_to(99, 1) == BAD_FILE
+  assert moved("#{dir}/a", "#{dir}/b") == 0
+  assert whole("#{dir}/b") == [0, [1, 0, 0]]
+  assert moved("#{dir}/a", "#{dir}/c") == NOT_FOUND
+  assert moved("#{dir}/b", "#{dir}/none/c") == NOT_FOUND
+  rm_rf(dir)
+end
+
+test "a number is given to an open file, and what had it is shut"
+  dir = temp_dir("yado-number")
+  map((n) -> put_whole("#{dir}/#{n}", chars_of(n)), %w[a b])
+  a = opened("#{dir}/a", ["reads"])[1]
+  b = opened("#{dir}/b", ["reads"])[1]
+  assert renumbered(a, b) == b
+  assert held(a).nil?
+  assert read_next(b, 9) == [0, chars_of("a")]
+  assert renumbered(b, a) == a
+  assert held(b).nil?
+  shut(a)
+  rm_rf(dir)
+end
+
+def chars_of(text)
+  text_bytes(text)
+end
+
+test "a path that is there is worked on, and a fault of the work is a fault of the machine"
+  dir = temp_dir("yado-guarded")
+  assert guarded(dir, () -> [0, 1]) == [0, 1]
+  assert guarded("#{dir}/none", () -> [0, 1]) == [NOT_FOUND, nil]
+  assert guarded(dir, () -> raise(:broken, "no")) == [IO_FAULT, nil]
+  rm_rf(dir)
+end
+
+test "a pipe has ended for the end whose other side is shut"
+  [out, in_end] = piped
+  assert not ended?(out, false)
+  assert not ended?(in_end, true)
+  assert not ended?(99, false)
+  shut(in_end)
+  assert ended?(out, false)
+  shut(out)
+end
+
+test "what is said goes to the end it names, as text or as bytes"
+  assert said(1, "") == 0
+  assert said(2, "") == 0
+  assert sent(1, []) == 0
+  assert sent(2, []) == 0
+end
+
+test "an argument is asked for by its place"
+  before = cell_get(GIVEN)
+  given(["a"])
+  assert argument(0) == [true, "a"]
+  assert argument(1) == [false, ""]
+  assert argument(-1) == [false, ""]
+  given(before)
+end
+
+test "a wire is fed from a pipe and from a file until each is empty and shut", {
+  kind: :integration,
+  allow: %i[filesystem network]
+}
+  door = listening("127.0.0.1:0")[1]
+  near = dialled("127.0.0.1:#{port_at(door)[1]}", 1000)[1]
+  assert rested(door, false, 1000)
+  far = tcp_accept(held(door).wire)
+  [out, in_end] = piped
+  told_to(in_end, [1, 2])
+  assert fed?({wire: far, fd: out, way: :to})
+  assert rested(near, false, 1000)
+  assert heard_from(near, 9) == [0, [1, 2]]
+  dir = temp_dir("yado-fed")
+  put_whole("#{dir}/a", [3, 4])
+  f = opened("#{dir}/a", ["reads"])[1]
+  assert not fed?({wire: far, fd: f, way: :to})
+  assert rested(near, false, 1000)
+  assert heard_from(near, 9) == [0, [3, 4]]
+  map(shut, [out, in_end, near, door])
+  rm_rf(dir)
+end

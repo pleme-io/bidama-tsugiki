@@ -499,11 +499,19 @@ fused: `a * b + c` with one rounding, from the exact error of the product and of
     fused("f64", 2.0, 3.0, 1.0) #=> 7.0
 """
 def fused(t, a, b, c)
-  if t == "f64" and
+  if abs(c) == INFINITE and finite_all?([a, b])
+    c
+  elsif t == "f64" and
       finite_all?([a, b, c]) and
       (abs(a * b) == INFINITE or abs(a * b + c) == INFINITE)
-    fused_once(t, a * 0.5, b, c * 0.5) * 2.0
-  elsif t == "f64" and abs(a) > 1.0e290 and finite_all?([a, b])
+    fused_apart(t, a * 0.5, b, c * 0.5) * 2.0
+  else
+    fused_apart(t, a, b, c)
+  end
+end
+
+def fused_apart(t, a, b, c)
+  if t == "f64" and abs(a) > 1.0e290 and finite_all?([a, b])
     fused_once(t, a / two_to(60), b * two_to(60), c)
   elsif t == "f64" and abs(b) > 1.0e290 and finite_all?([a, b])
     fused_once(t, a * two_to(60), b / two_to(60), c)
@@ -815,4 +823,165 @@ test "nothing negated is nothing, unsigned too"
   assert neg_in(-128, 127, 5) == -5
   assert (neg_in(0, 255, 1) rescue :guest_trap) == :guest_trap
   assert (neg_in(-128, 127, -128) rescue :guest_trap) == :guest_trap
+end
+
+test "the halves of a word agree with the machine's own wrapping"
+  each = [0, 1, -1, 4_294_967_296, LARGEST, SMALLEST, 6_148_914_691_236_517_205]
+  map(
+    fn(a)
+      map(
+        fn(b)
+          assert add_halves(a, b) == wrap_add(a, b)
+          assert mul_halves(a, b) == wrap_mul(a, b)
+        end,
+        each
+      )
+    end,
+    each
+  )
+  assert wrap_neg(SMALLEST) == SMALLEST
+  assert wrap_neg(5) == -5
+  assert [negative_bits?(-1), negative_bits?(0)] == [true, false]
+end
+
+test "every operation of every width is exact inside its limits and traps outside"
+  trapped = (t, op, a, b) -> exact(t, op, a, b) rescue :guest_trap
+  assert map((op) -> exact("i8", op, -7, 2), %w[add sub mul div rem neg]) ==
+    [-5, -9, -14, -3, -1, 7]
+  assert map((op) -> exact("u64", op, 7, 2), %w[add sub mul div rem]) ==
+    [9, 5, 14, 3, 1]
+  assert exact("u64", "neg", 0, nil) == 0
+  assert trapped("u64", "neg", 1, nil) == :guest_trap
+  assert trapped("u8", "add", 255, 1) == :guest_trap
+  assert trapped("u8", "sub", 0, 1) == :guest_trap
+  assert trapped("i16", "mul", 32767, 2) == :guest_trap
+  assert trapped("i32", "rem", -2_147_483_648, -1) == :guest_trap
+  assert trapped("i32", "rem", 1, 0) == :guest_trap
+  assert trapped("u64", "div", 1, 0) == :guest_trap
+  assert trapped("i64", "add", LARGEST, 1) == :guest_trap
+  assert trapped("i64", "sub", SMALLEST, 1) == :guest_trap
+  assert rem_in(5, -1) == 0
+end
+
+test "an operation that wraps keeps the low bits of its width"
+  assert wrapping("u8", "add", 255, 1) == 0
+  assert wrapping("i8", "add", 127, 1) == -128
+  assert wrapping("u8", "sub", 0, 1) == 255
+  assert wrapping("u16", "mul", 256, 256) == 0
+  assert wrapping("i8", "neg", -128, nil) == -128
+  assert wrapping("u8", "shl", 129, 9) == 2
+  assert (wrapping("u8", "root", 1, 1) rescue :guest_missing) == :guest_missing
+end
+
+test "an operation that saturates stops at the nearer limit"
+  assert saturating("u8", "add", 1, 2) == 3
+  assert saturating("u8", "add", 255, 1) == 255
+  assert saturating("i8", "add", -128, -1) == -128
+  assert saturating("i8", "sub", -128, 1) == -128
+  assert saturating("i8", "sub", 127, -1) == 127
+  assert saturating("i8", "mul", -128, 2) == -128
+  assert saturating("i8", "mul", -128, -2) == 127
+  assert saturating("u64", "sub", 0, 1) == 0
+  assert saturating("u64", "add", -1, 1) == -1
+end
+
+test "a shift stays inside its width and keeps the sign it was given"
+  assert shl(8, false, 129, 1) == 2
+  assert shr(8, true, -128, 7) == -1
+  assert shr(64, false, -1, 63) == 1
+  assert flip_bits(8, false, 1) == 254
+  assert flip_bits(8, true, 1) == -2
+  assert (shl(8, false, 1, 8) rescue :guest_trap) == :guest_trap
+  assert (shr(8, false, 1, -1) rescue :guest_trap) == :guest_trap
+end
+
+test "bits are counted, and from either end"
+  assert [bit_count(-1, 0, 0), bit_count(10, 0, 0)] == [64, 2]
+  assert [trailing(8, 32, 0), trailing(0, 32, 0)] == [3, 32]
+  assert [leading(1, 32, 0), leading(0, 8, 0)] == [31, 8]
+  assert [less_num("u64", 1, -1), less_num("i64", 1, -1)] == [true, false]
+end
+
+test "a division of two unsigned words holds on both sides of the sign bit"
+  assert div_u64(5, -1) == 0
+  assert div_u64(-1, 1) == -1
+  assert div_u64(-2, LARGEST) == 2
+  assert mul_u64(6, 7) == 42
+  assert mul_u64(shift_left(1, 40), 3) == shift_left(3, 40)
+  assert mul_u64(SMALLEST, 0) == 0
+  assert sub_u64(-1, 1) == -2
+end
+
+test "a number moves between its types as C and Rust move it"
+  assert converted("i64", "f64", 3) == 3.0
+  assert converted("u64", "f64", -1) == 18446744073709552000.0
+  assert converted("bool", "u8", true) == 1
+  assert converted("bool", "u8", false) == 0
+  assert converted("f64", "i32", INFINITE - INFINITE) == 0
+  assert converted("f64", "i64", 1.0e30) == LARGEST
+  assert converted("f64", "i64", -1.0e30) == SMALLEST
+  assert converted("f64", "u64", 9223372036854776000.0) == SMALLEST
+  assert converted("f64", "i32", -2.5) == -2
+  assert converted("f64", "i32", 2.5) == 2
+end
+
+test "a float past the range of an integer is that type's own limit"
+  assert clamped("u64", 1.0e30) == -1
+  assert clamped("u64", 9223372036854776000.0) == SMALLEST
+  assert clamped("i64", 1.0e30) == LARGEST
+  assert clamped("u8", -1.0e30) == 0
+end
+
+test "a double is rounded, chosen and told from zero by its sign"
+  nan = INFINITE - INFINITE
+  minus = 0.0 * -1.0
+  assert below_zero?(minus)
+  assert not below_zero?(0.0)
+  assert below_zero?(whole_float((x) -> ceiling(x), -0.5))
+  assert whole_float((x) -> floor(x), 1.0e300) == 1.0e300
+  assert chosen_float("min", nan, 1.0) == 1.0
+  assert chosen_float("min", 1.0, nan) == 1.0
+  assert below_zero?(chosen_float("min", 0.0, minus))
+  assert not below_zero?(chosen_float("max", minus, 0.0))
+  assert chosen_float("max", 1.0, 2.0) == 2.0
+  assert [even_floor(0.5), even_floor(1.5), even_floor(2.6)] == [0.0, 2.0, 3.0]
+end
+
+test "the remainder of two doubles is exact, and has the sign of the first"
+  nan = float_rem(1.0, 0.0)
+  assert nan != nan
+  assert float_rem(5.5, 2.0) == 1.5
+  assert float_rem(-5.5, 2.0) == -1.5
+  assert float_rem(1.0, 2.0) == 1.0
+  assert float_rem(1.0e300, 7.0) == 1.0
+  assert left_over(9.0, 2.0) == 1.0
+end
+
+test "the bits of a double come back as the double"
+  map(
+    (x) -> assert of_bits(bits_of(x)) == x,
+    [1.5, -2.25, INFINITE, -INFINITE, 5.0e-324]
+  )
+  nan = of_bits(bits_of(INFINITE - INFINITE))
+  assert nan != nan
+end
+
+test "a double is stored in a smaller float as the nearest one, ties to even"
+  assert narrowed("f32", 1.0e40) == INFINITE
+  assert narrowed("f32", -1.0e40) == -INFINITE
+  assert narrowed("f16", 2049.0) == 2048.0
+  assert narrowed("f16", 2051.0) == 2052.0
+  assert narrowed("f16", -0.0000001) == -0.00000011920928955078125
+  assert narrowed("f64", 0.1) == 0.1
+end
+
+test "a product and a sum are rounded once"
+  tiny = 1.1102230246251565e-16
+  assert fused("f64", 1.0 + 2.0 * tiny, 1.0 - tiny * 2.0, -1.0) ==
+    -4.930380657631324e-32
+  assert fused("f64", 1.0e308, 10.0, -INFINITE) == -INFINITE
+  assert fused("f64", 1.0e308, 3.0, -1.7e308) == 1.3e308
+  assert fused("f64", 1.0e300, 2.0, 1.0) == 2.0e300
+  assert fused("f64", 2.0, 1.0e300, 1.0) == 2.0e300
+  assert fused("f32", 0.1, 10.0, 1.0) == 2.0
 end

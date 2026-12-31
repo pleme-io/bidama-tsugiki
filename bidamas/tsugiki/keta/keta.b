@@ -862,3 +862,11 @@ end
 test "columns"
   assert columns(-1) == [1]
 end
+
+test "a number is short or long, and nothing else is one"
+  assert number?(1)
+  assert number?(times(1_073_741_824, 1_073_741_824 * 64))
+  assert not number?(1.5)
+  assert not long?(1)
+  assert long?({sign: 1, columns: [1]})
+end

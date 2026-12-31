@@ -1378,3 +1378,8 @@ test "words cross as hex digits"
   assert as_word(:float, 1.0) == 4_607_182_418_800_017_408
   assert [as_word(:bool, true), as_word(:bool, false)] == [1, 0]
 end
+
+test "all but the last of a list"
+  assert but_last([1, 2, 3]) == [1, 2]
+  assert but_last([1]) == []
+end

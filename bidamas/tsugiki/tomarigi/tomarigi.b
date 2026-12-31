@@ -482,3 +482,26 @@ test "a long loop with stops holds no stack"
   )
   assert length(gathered(w)) == 20000
 end
+
+test "a choice stops in the branch its test names"
+  one = fn(holds)
+    walk(
+      choice(
+        () -> holds,
+        give(() -> :yes, (_v) -> nil),
+        give(() -> :no, (_v) -> nil)
+      )
+    )
+  end
+  assert resume(one(true), [:go, nil]) == %i[gave yes]
+  assert resume(one(false), [:go, nil]) == %i[gave no]
+end
+
+test "a body says how far it is"
+  w = walk(give(() -> 1, (_v) -> nil))
+  assert state_of(w) == :new
+  resume(w, [:go, nil])
+  assert not ended?(w)
+  resume(w, [:go, nil])
+  assert state_of(w) == :ended
+end

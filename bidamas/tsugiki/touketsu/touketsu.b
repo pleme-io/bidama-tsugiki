@@ -94,3 +94,28 @@ test "a text comes back from its form, control characters too"
   text = bytes_text(append(range(0, 128), [195, 169]))
   assert first(read_forms(written(text))) == text
 end
+
+test "a form that names no value is refused, and every plain one is written"
+  assert map(written, [false, :a, 1.5, "a\"b"]) ==
+    ["#f", ":a", "1.5", "\"a\\\"b\""]
+  assert valued([1, [nil]]) == "(list 1 (list ()))"
+  assert valued({"a" => 1}) == "(hash-map \"a\" 1)"
+  assert (written({}) rescue :unabsorbed) == :unabsorbed
+  assert (written(() -> 1) rescue :unabsorbed) == :unabsorbed
+end
+
+test "each definition a root reaches is frozen once, and a lost one stands as a raise"
+  forms = {"a" => %w[b c], "b" => ["a"]}
+  made = fn(n)
+    if n == "c"
+      raise(:gone, "no body")
+    end
+    map(word_named, get(forms, n))
+  end
+  named = (d) -> filter((n) -> contains?(written(d), n), %w[a b c])
+  got = reached(["a"], named, made)
+  assert [got["a"], got["b"]] == ["(b c)", "(a)"]
+  assert got["c"] == "(lambda (&rest _xs) (thaw-lost \"gone\" \"no body\"))"
+  assert grown(got, ["a"], named, made) == got
+  assert tried(made, "b") == [word_named("a")]
+end

@@ -343,3 +343,52 @@ test "a group is found again, and asked for"
   assert begun_whole(p, [97, 98, 97, 98], 0, 4)[0] == 4
   assert begun_whole(p, [97, 98, 97], 0, 3).nil?
 end
+
+test "the fewest turns come first, and only as many as the rest needs"
+  a = (c) -> c == 97
+  text = [97, 97, 97, 98]
+  few = many_of(a, 1, 3, :least)
+  assert begun(few, text, 0) == [1, {}]
+  assert begun(every_part([few, run_of([98])]), text, 0) == [4, {}]
+  assert begun(every_part([few, run_of([99])]), text, 0).nil?
+  assert begun(many_of(a, 4, nil, :least), text, 0).nil?
+  assert begun(many_of(a, 4, 9, :most), text, 0).nil?
+  turn = run_of([97])
+  assert begun(many_parts(turn, 1, 2, :least), text, 0) == [1, {}]
+  assert begun(many_parts(turn, 0, 2, :most), text, 0) == [2, {}]
+  assert begun(
+    every_part([many_parts(turn, 0, nil, :least), run_of([98])]),
+    text,
+    0
+  ) == [4, {}]
+end
+
+test "a pattern alone gives back nothing it took"
+  turn = run_of([97])
+  whole = many_parts(turn, 0, nil, :all)
+  assert begun(whole, [97, 97], 0) == [2, {}]
+  assert begun(every_part([whole, turn]), [97, 97], 0).nil?
+  assert begun(alone(run_of([98])), [97], 0).nil?
+end
+
+test "a place is tested without taking a character"
+  start = where((_cs, i) -> i == 0)
+  assert begun(every_part([start, run_of([97])]), [97, 97], 0) == [1, {}]
+  assert begun(every_part([start, run_of([97])]), [97, 97], 1).nil?
+end
+
+test "a place that cannot start a pattern is passed over"
+  b = run_of([98])
+  starts = (c) -> c == 98
+  assert sought(b, [97, 98], 0, 2, starts) == [1, 2, {}]
+  assert sought(b, [97, 97], 0, 2, starts).nil?
+end
+
+test "a group that held nothing takes the other way"
+  p = when_held(1, run_of([97]), run_of([98]))
+  assert begun(p, [98], 0) == [1, {}]
+  assert begun(again_as(1, (x, y) -> x == y), [98], 0).nil?
+  assert begun(ahead(run_of([97]), 1), [97], 0).nil?
+  assert begun(not_ahead(run_of([97]), 1), [97], 0) == [0, {}]
+  assert begun(either_part([]), [97], 0).nil?
+end

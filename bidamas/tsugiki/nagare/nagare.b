@@ -265,3 +265,102 @@ test "cleanups run newest first, and a trap runs none"
   )
   assert cell_get(said) == [2, 1]
 end
+
+test "a loop over a list or over numbers ends by a break, by its end, or goes on"
+  seen = cell([])
+  see = (x) -> cell_put(seen, append(cell_get(seen), [x]))
+  odd_only = fn(x)
+    if x == 2
+      again
+    end
+    see(x)
+  end
+  assert for_loop([1, 2, 3], odd_only, () -> :ended) == :ended
+  assert cell_get(seen) == [1, 3]
+  assert for_loop([1, 2, 3], (x) -> stop(x * 10), () -> :ended) == 10
+  assert for_loop([], stop, () -> :ended) == :ended
+  at_two = fn(i)
+    if i == 2
+      stop(i)
+    end
+  end
+  assert count_loop(0, 3, true, at_two, () -> :ended) == 2
+  assert count_loop(3, 3, false, stop, () -> :ended) == :ended
+  assert stop_of(0, -1, true) == 9_223_372_036_854_775_807
+end
+
+test "a loop with a condition runs while it holds"
+  n = cell(0)
+  step = () -> cell_put(n, cell_get(n) + 1)
+  assert while_loop(() -> cell_get(n) < 3, step).nil?
+  assert cell_get(n) == 3
+  assert while_loop(() -> true, () -> stop(:out)) == :out
+  assert looped(
+    fn()
+      step()
+      if cell_get(n) < 6
+        again
+      end
+      stop(cell_get(n))
+    end,
+    false
+  ) == 6
+end
+
+test "each element has its turn, and a loop that edits stores what it made"
+  seen = cell(0)
+  assert each_of([1, 2], (x) -> cell_put(seen, cell_get(seen) + x)).nil?
+  assert cell_get(seen) == 3
+  kept = cell([])
+  keep = (xs) -> cell_put(kept, xs)
+  double = (c) -> cell_put(c, cell_get(c) * 2)
+  assert edited([1, 2, 3], double, keep, () -> :ended) == :ended
+  assert cell_get(kept) == [2, 4, 6]
+  once = fn(c)
+    double(c)
+    stop(:out)
+  end
+  assert edited([1, 2, 3], once, keep, () -> :ended) == :out
+  assert cell_get(kept) == [2, 2, 3]
+  broken = fn(c)
+    double(c)
+    fail_with(:no)
+  end
+  assert guarded(() -> edited([1, 2], broken, keep, () -> nil), (v) -> v) == :no
+  assert cell_get(kept) == [2, 2]
+end
+
+test "the last step runs whether the body returned or raised"
+  steps = cell(0)
+  count = () -> cell_put(steps, cell_get(steps) + 1)
+  assert after(() -> 5, count) == 5
+  assert guarded(() -> after(() -> fail_with(:no), count), (v) -> v) == :no
+  assert cell_get(steps) == 2
+  assert tried(() -> 1) == [false, 1]
+  assert tried(() -> fail_with(1))[0]
+end
+
+test "a cleanup kept for a failure runs on a failure only, and none runs on a trap"
+  said = cell([])
+  say = (x) -> cell_put(said, append(cell_get(said), [x]))
+  body = fn(last)
+    fn(steps)
+      defer_step(steps, true, () -> say(:always))
+      defer_step(steps, false, () -> say(:failed))
+      last()
+    end
+  end
+  assert guarded(() -> deferred(body(() -> fail_with(1))), (v) -> v) == 1
+  assert cell_get(said) == %i[failed always]
+  cell_put(said, [])
+  assert returning(() -> deferred(body(() -> leave(2)))) == 2
+  assert cell_get(said) == [:always]
+  cell_put(said, [])
+  assert (deferred(body(() -> trap("no"))) rescue :guest_trap) == :guest_trap
+  assert cell_get(said) == []
+end
+
+test "a refusal by name and an end with a status keep what they say"
+  assert (missing("a word") rescue :guest_missing) == :guest_missing
+  assert tried(() -> exit_with(3))[1].data == 3
+end

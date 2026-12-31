@@ -208,3 +208,10 @@ test "a head holds inside, and the earlier one comes back"
   assert with_head(p, true, () -> in_head?(p))
   assert not in_head?(p)
 end
+
+test "a sign is told from a word with the same letters"
+  p = said(%w[( a])
+  assert op?(peek(p), "(")
+  assert not op?(peek(p), ")")
+  assert not op?({t: :id, s: "("}, "(")
+end

@@ -222,3 +222,19 @@ test "a sign is told from a word with the same letters"
   assert not op?(peek(p), ")")
   assert not op?({t: :id, s: "("}, "(")
 end
+
+test "a guest may say its own refusals"
+  own = {
+    fault: :guest_syntax,
+    between: [],
+    refused: fn(p, wanted)
+      raise(:guest_syntax, "#{wanted} at #{to_s(place(p))}")
+    end
+  }
+  said = begin
+    want(reader([{t: :eof, s: ""}], own), "x")
+  rescue :guest_syntax as e
+    e.message
+  end
+  assert said == "`x` at 0"
+end

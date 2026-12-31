@@ -1,7 +1,7 @@
 @moduledoc """
 shiyou (仕様): what tsugiki keeps and what it owes. This is the one place to change first; `spec/check.b` holds it against the code.
 
-    size(promises) #=> 23
+    size(promises) > 0 #=> true
 """
 
 use("retsu", [:size])

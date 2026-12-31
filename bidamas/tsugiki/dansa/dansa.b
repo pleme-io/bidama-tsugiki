@@ -96,3 +96,17 @@ end
 test "a step out to a floor nobody opened is refused"
   assert raised(() -> shape([0, 4, 2])) == :guest_syntax
 end
+
+test "a wrong step out says where it stands"
+  lines = [
+    {col: 0, toks: [], n: 0},
+    {col: 4, toks: [], n: 9},
+    {col: 2, toks: [], n: 20}
+  ]
+  at = begin
+    stepped(lines, :guest_syntax)
+  rescue :guest_syntax as e
+    e.data.at
+  end
+  assert at == 20
+end

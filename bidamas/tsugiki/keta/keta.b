@@ -18,6 +18,8 @@ TOP = 8
 
 DIGITS = chars("0123456789abcdefghijklmnopqrstuvwxyz")
 
+PLACES = reduce((m, i) -> assoc(m, DIGITS[i], i), {}, range(length(DIGITS)))
+
 @doc """
 number?: whether `x` is a whole number here, short or long.
 """
@@ -715,28 +717,34 @@ def of_text(text, base)
   if own == [] or any?((v) -> v.nil?, values)
     nil
   else
-    signed(read(values, length(values), base, 0, 0), below)
+    signed(
+      read(values, length(values), base, chunk_of(base, base, 1)[1], 0, 0),
+      below
+    )
   end
 end
 
 def digit(c, base)
-  i = retsu::find_first((k) -> DIGITS[k] == c, range(base))
-  i
+  v = get(PLACES, c)
+  if v != nil and v < base
+    v
+  end
 end
 
 @doc """
 read: The whole content of a source, by the source's space: in_space("gitto", repo) reads a file at a ref. Raises :usage when no space owns the subject or the space has no handler.
 """
-def read(values, n, base, i, acc)
+def read(values, n, base, step, i, acc)
   if i >= n
     acc
   else
-    stop = min(n, i + chunk_of(base, base, 1)[1])
+    stop = min(n, i + step)
     piece = reduce((p, k) -> p * base + values[k], 0, range(i, stop))
     read(
       values,
       n,
       base,
+      step,
       stop,
       plus(times(acc, raised_to(base, stop - i)), piece)
     )

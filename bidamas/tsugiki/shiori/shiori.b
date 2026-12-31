@@ -134,6 +134,43 @@ def gather(p, close, one, acc)
 end
 
 @doc """
+separated: what `one` reads, again and again, up to `close`, with `sep` between two of them; one more `sep` may stand before the close.
+"""
+def separated(p, sep, close, one)
+  reverse(separated_on(p, sep, close, one, []))
+end
+
+def separated_on(p, sep, close, one, acc)
+  if eat(p, close)
+    acc
+  else
+    so_far = cons(one(p), acc)
+    if eat(p, sep)
+      separated_on(p, sep, close, one, so_far)
+    else
+      want(p, close)
+      so_far
+    end
+  end
+end
+
+@doc """
+one_or_more: what `one` reads, and again after each `sep`.
+"""
+def one_or_more(p, sep, one)
+  reverse(again_after(p, sep, one, []))
+end
+
+def again_after(p, sep, one, acc)
+  so_far = cons(one(p), acc)
+  if eat(p, sep)
+    again_after(p, sep, one, so_far)
+  else
+    so_far
+  end
+end
+
+@doc """
 tried: what `f` reads, or nil with the reader back where it stood when `f` refuses. A fault of any other kind goes on.
 """
 def tried(p, f)
@@ -176,6 +213,19 @@ test "a list is read up to its close, with or without a sign between"
   assert until_close(p, ")", ident) == %w[a b c]
   assert ident(p) == "d"
   assert until_close(said([")"]), ")", ident) == []
+end
+
+test "a list whose members need a sign between is refused without it"
+  assert separated(said(["a", ",", "b", ",", ")"]), ",", ")", ident) == %w[a b]
+  assert separated(said([")"]), ",", ")", ident) == []
+  assert raised(() -> separated(said(%w[a b )]), ",", ")", ident)) ==
+    :guest_syntax
+end
+
+test "one is read, and one more after each sign"
+  p = said(["a", ",", "b", ")"])
+  assert one_or_more(p, ",", ident) == %w[a b]
+  assert peek(p).s == ")"
 end
 
 test "a list that never closes is refused as the guest's own fault"

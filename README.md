@@ -1,0 +1,24 @@
+# bidama-tsugiki 接ぎ木 — what any guest language needs to run on blue
+
+A guest language brings its parser and its lowering. The rest is here, and names no
+language. Two guests stand on it: Blood (`bidama-yuketsu`) and Python (`bidama-hebi`).
+
+```mermaid
+flowchart BT
+  t["tsugiki: 23 shared parts"] --> y["yuketsu: Blood"]
+  t --> h["hebi: Python"]
+  t -.-> n["the next guest"]
+```
+
+| A guest needs | Take |
+|---|---|
+| to read its source | `shiori` (a place in the tokens), `dansa` (blocks by indentation) |
+| control flow | `nagare` (return, break, failure, trap), `tomarigi` (a body that stops and goes on), `koutai` (threads that take turns), `atosaki` (the way a fault came) |
+| numbers | `haba` (fixed widths), `keta` (any size), `shousuu` (a Float in digits) |
+| values | `sekijun` (a table in order), `namamoji` (text of any bytes), `kiokuiki` (memory with addresses), `moyou` (patterns), `yobisaki` (classes) |
+| the machine | `yado` (files, sockets, clocks), `haken` (child programs), `mihari` (what is ready), `mochimono` (its variables) |
+| to run | `kumiki` (forms to values), `kura` (parse once), `touketsu` (freeze to a file), `tanzou` (machine code) |
+| to choose how close it runs to its own language | `kurai` |
+
+A part comes here when the next guest you can name also needs it. It is built and tested
+alone first, and `spec/check.b` refuses one that names a guest.

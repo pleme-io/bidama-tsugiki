@@ -1,0 +1,10 @@
+package("bidama-tsugiki", "0.1.0")
+
+packages("bidamas")
+packages("spec")
+source("bidama-kikaigo", "github:pleme-io/bidama-kikaigo", "bidamas")
+source("bidama-tsukiawase", "github:pleme-io/bidama-tsukiawase", "bidamas")
+catalog("bidamas/CATALOG.md")
+coverage("gen/test-beside.b")
+
+check("spec", "spec/check.b", %w[bidamas spec], {stage: :push})

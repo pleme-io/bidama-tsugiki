@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:271ded06a502f1f6db410c231901a584bc008c767dccf769f072310f69f8c7cb",
+  "bluefile_b3": "b3:f9cf1f97227e1a1fa32778ade39a901c08b19b7a470417b0e77812fdfd673595",
   "manifest": {
     "schema": 1,
     "name": "bidama-tsugiki",
@@ -22,7 +22,9 @@
       "spec"
     ],
     "runs": {},
-    "tools": [],
+    "tools": [
+      "procps"
+    ],
     "checks": {
       "spec": {
         "file": "spec/check.b",

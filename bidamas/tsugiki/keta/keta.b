@@ -717,8 +717,13 @@ def of_text(text, base)
   if own == [] or any?((v) -> v.nil?, values)
     nil
   else
+    n = length(values)
     signed(
-      read(values, length(values), base, chunk_of(base, base, 1)[1], 0, 0),
+      if n <= 9
+        reduce((p, v) -> p * base + v, 0, values)
+      else
+        read(values, n, base, chunk_of(base, base, 1)[1], 0, 0)
+      end,
       below
     )
   end

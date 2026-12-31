@@ -294,16 +294,9 @@ def cleaned(c, f)
   elsif pair_of(f) != nil
     paired(c, f, pair_of(f))
   elsif member?(head_name(f), c.law.starts) and lambda?(f[length(f) - 1])
-    last_one = f[length(f) - 1]
     append(
       map((x) -> cleaned(c, x), take(length(f) - 1, f)),
-      [
-        if stops_here?(c, last_one[2])
-          list_of([nil, stepping(c, last_one)])
-        else
-          list_of([cleaned(c, last_one), nil])
-        end
-      ]
+      [kept_later(c, f[length(f) - 1])]
     )
   elsif lambda?(f)
     if stops_here?(c, f[2])
@@ -314,6 +307,17 @@ def cleaned(c, f)
     end
   else
     map((x) -> cleaned(c, x), f)
+  end
+end
+
+@doc """
+kept_later: a function some word keeps, as the pair of it and its twin: the twin alone when it may wait.
+"""
+def kept_later(c, x)
+  if stops_here?(c, x[2])
+    list_of([nil, stepping(c, x)])
+  else
+    list_of([cleaned(c, x), nil])
   end
 end
 
@@ -614,6 +618,15 @@ def called(c, f, h, k)
       cons(value_called(f), rest(f)),
       true,
       (xs) -> either(c, xs[0], rest(xs), k)
+    )
+  elsif member?(h, c.law.starts) and lambda?(f[length(f) - 1])
+    ready(
+      c,
+      take(length(f) - 2, rest(f)),
+      false,
+      fn(xs)
+        given(k, cons(f[0], append(xs, [kept_later(c, f[length(f) - 1])])))
+      end
     )
   elsif list?(f[0])
     ready(c, f, false, (xs) -> given(k, xs))

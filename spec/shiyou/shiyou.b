@@ -94,6 +94,39 @@ def promises()
       says: "generators and tasks stop in the middle and go on"
     },
     {
+      name: "a return, a break and a failure each stop at their own word",
+      says: "control flow is the guest's"
+    },
+    {
+      name: "cleanups run newest first, and a trap runs none",
+      says: "a cleanup and a trap mean what the guest says"
+    },
+    {
+      name: "a number of 32 bits turns within its bits",
+      says: "a wrapping word wraps at its own size"
+    },
+    {
+      name: "a division truncates and its remainder keeps the sign",
+      says: "division is the guest's, not blue's"
+    },
+    {
+      name: "an open file does only what it was opened for, and its place moves",
+      says: "a guest's own descriptor code runs over blue's file words"
+    },
+    {
+      name: "a layer of one position holds only there, and a wrong place is refused",
+      says: "in a folder of layers, `at/AXIS/POSITION` is read only when the run is at that position"
+    },
+    {
+      name: "every byte comes back as it was, alone and beside text",
+      says: "a text may hold any byte, when the guest asks for it"
+    },
+    {
+      name: "a block is freed once, and nothing is read outside a block",
+      says: "a wrong address is a trap, never an answer"
+    },
+    {name: "an overflow is a trap", says: "numbers keep their width"},
+    {
       name: "a word nobody wrote is refused by name",
       says: "what is missing is named, never guessed"
     },

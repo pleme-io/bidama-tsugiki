@@ -66,7 +66,11 @@ def moved_to(open, line, fault)
   else
     left = filter((c) -> c <= col, open)
     if left == [] or left[0] != col
-      raise(fault, "line #{to_s(line[:n])}: this step out meets no open block")
+      raise(
+        fault,
+        "line #{to_s(line[:n])}: this step out meets no open block",
+        {data: {step: true, at: line[:n]}}
+      )
     end
     [left, map((_i) -> mark(:dedent, line), range(length(open) - length(left)))]
   end

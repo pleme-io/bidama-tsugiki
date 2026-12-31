@@ -67,7 +67,14 @@ def eat(p, s)
   end
 end
 
+@doc """
+refuse: raise the fault of the guest at the token here. A guest whose record holds `refused` says it itself: it is given the reader and what was wanted, and raises.
+"""
 def refuse(p, wanted)
+  own = p.guest[:refused]
+  if not own.nil?
+    own(p, wanted)
+  end
   near = join(map((k) -> ahead(p, k).s, range(5)), " ")
   raise(
     p.guest.fault,

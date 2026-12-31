@@ -200,7 +200,7 @@ end
 
 test "a lookout says which end of a pipe is ready", {
   kind: :integration,
-  allow: [:network]
+  allow: %i[clock network]
 }
   l = lookout
   p = tsugiki::yado::piped

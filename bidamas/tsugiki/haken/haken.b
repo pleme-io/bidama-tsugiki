@@ -255,7 +255,7 @@ end
 
 test "a program that a sent one started takes a signal, and a stranger does not", {
   kind: :integration,
-  allow: %i[network process]
+  allow: %i[environment filesystem network process]
 }
   [out, out_in] = piped
   r = sent_out(
@@ -277,7 +277,7 @@ end
 
 test "a program is sent out, answers while it runs, and is told to stop", {
   kind: :integration,
-  allow: %i[network process]
+  allow: %i[environment filesystem network process]
 }
   [ask, ask_in] = piped
   [out, out_in] = piped

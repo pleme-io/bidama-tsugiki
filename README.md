@@ -5,7 +5,7 @@ language. Two guests stand on it: Blood (`bidama-yuketsu`) and Python (`bidama-h
 
 ```mermaid
 flowchart BT
-  t["tsugiki: 23 shared parts"] --> y["yuketsu: Blood"]
+  t["tsugiki: 24 shared parts"] --> y["yuketsu: Blood"]
   t --> h["hebi: Python"]
   t -.-> n["the next guest"]
 ```
@@ -19,6 +19,8 @@ flowchart BT
 | the machine | `yado` (files, sockets, clocks), `haken` (child programs), `mihari` (what is ready), `mochimono` (its variables) |
 | to run | `kumiki` (forms to values), `kura` (parse once), `touketsu` (freeze to a file), `tanzou` (machine code) |
 | to choose how close it runs to its own language | `kurai` |
+
+To absorb a language, start at [docs/ABSORB.md](docs/ABSORB.md).
 
 A part comes here when the next guest you can name also needs it. It is built and tested
 alone first, and `spec/check.b` refuses one that names a guest.

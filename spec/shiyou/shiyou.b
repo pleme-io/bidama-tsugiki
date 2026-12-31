@@ -94,6 +94,18 @@ def promises()
       says: "generators and tasks stop in the middle and go on"
     },
     {
+      name: "a word nobody wrote is refused by name",
+      says: "what is missing is named, never guessed"
+    },
+    {
+      name: "a stray byte is kept as a half, and given back",
+      says: "text from any bytes comes back as the same bytes"
+    },
+    {
+      name: "a half goes through every wide encoding when it is let, and is refused when it is not",
+      says: "half of a character is kept in a guest's text"
+    },
+    {
       name: "a text comes back from its form, control characters too",
       says: "a frozen program holds the same values as a live one"
     },

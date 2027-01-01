@@ -5,6 +5,7 @@ haken (派遣, sending workers out): the programs a guest starts and does not wa
 """
 
 use("moji", [:after_first])
+use("retsu", %i[flat_map last])
 use("tsugiki/mochimono", [:found_here])
 use("tsugiki/nagare", %i[exit_with missing trap])
 
@@ -24,6 +25,52 @@ SENT = cell([])
 KNOWN = cell([])
 MADE = cell(COPIES)
 NO_CHILD = 3
+
+@doc """
+AGAIN: the words that led this blue to the guest program it runs, for a guest program that starts itself: `[package, words]`. Nil until the command that runs the guest says them.
+"""
+AGAIN = cell(nil)
+
+@doc """
+itself: the words that run a guest program again on this same blue: a small program kept in the folder `keep` that calls the `main` of `package`, then the words for it.
+
+    last(itself(temp_dir("itself"), "hello", ["a.go", "x"])) #=> "x"
+"""
+def itself(keep, package, words)
+  program = path_join(keep, "#{package}-again.b")
+  if not path_exists(program)
+    mkdir_p(keep)
+    fresh = "#{program}.#{to_s(now_ns)}"
+    write_file(
+      fresh,
+      unlines(["use(\"#{package}\", [:main])", "", "exit_with(main(argv))"])
+    )
+    rename_file(fresh, program)
+  end
+  append(
+    [self_exe or "blue", "run", "--quiet", "--allow", "host", program, "--"],
+    words
+  )
+end
+
+@doc """
+still_set: the variables of this blue's own surroundings that are set among `names`, as a program it starts is given them, leaving out those the guest said itself in `said`.
+
+    still_set(["NOT_SET_ANYWHERE"], []) #=> []
+"""
+def still_set(names, said)
+  flat_map(
+    names,
+    fn(n)
+      v = getenv(n)
+      if v.nil? or any?((s) -> starts_with?(s, "#{n}="), said)
+        []
+      else
+        ["#{n}=#{v}"]
+      end
+    end
+  )
+end
 
 @doc """
 sent_out: start a program and answer at once: why it did not start, or 0, and its number. `ends` are the open numbers its input, output and errors are joined to; 1 and 2 are this program's own, and nil is an empty place. `env` is all the variables it sees.
@@ -162,6 +209,8 @@ end
 
 @doc """
 told_off: send a signal to a program that was sent out, to one that it started itself, or to the group it leads when the number is below zero: 0, why not, or nil for a program that is somebody else's. A program that ended and that nobody has asked about still takes a signal.
+
+    told_off(99_999_999, 0) #=> NO_CHILD
 """
 def told_off(which, sign)
   pid = abs_of(which)
@@ -195,6 +244,22 @@ def told_beneath(pid, sign)
   else
     NO_CHILD
   end
+end
+
+test "a program that runs itself is a small program of this blue, written once, and brings what blue needs to find its packages", {
+  kind: :integration,
+  allow: %i[clock environment filesystem]
+}
+  keep = path_join(temp_dir("again"), "deep")
+  words = itself(keep, "greeting", %w[a.go x])
+  assert drop(7, words) == %w[a.go x]
+  assert contains?(read_file(words[5]), "use(\"greeting\", [:main])")
+  assert itself(keep, "greeting", ["b.go"])[5] == words[5]
+  assert length(ls(keep)) == 1
+  env_push([%w[STILL_ONE 1], %w[STILL_TWO 2]])
+  assert still_set(%w[STILL_ONE STILL_TWO STILL_NONE], ["STILL_TWO=mine"]) ==
+    ["STILL_ONE=1"]
+  env_pop
 end
 
 test "a copy of the program runs on a state of its own, and its end is asked for by its number", {

@@ -26,7 +26,7 @@ def fresh(areas)
         pages: {},
         wide: [],
         sizes: {},
-        lent: [],
+        lent: {},
         shut: [],
         next: HEAP,
         live: 0,
@@ -555,9 +555,9 @@ lent: the address of a guest's own cell: a read or a write there is a read or a 
 """
 def lent(mem, held)
   m = cell_get(mem)
-  known = find(m.lent, (p) -> same_cell?(p[0], held))
+  known = get(m.lent, cell_number(held))
   if known != nil
-    known[1]
+    known
   else
     at = given(mem, 8)
     now = cell_get(mem)
@@ -567,7 +567,7 @@ def lent(mem, held)
         now,
         {
           words: assoc(now.words, floor(at / 8), {lent: held}),
-          lent: append(now.lent, [[held, at]])
+          lent: assoc(now.lent, cell_number(held), at)
         }
       )
     )
@@ -580,9 +580,9 @@ lent_items: the address of a cell that holds an array of 64-bit numbers: each it
 """
 def lent_items(mem, held)
   m = cell_get(mem)
-  known = find(m.lent, (p) -> same_cell?(p[0], held))
+  known = get(m.lent, cell_number(held))
   if known != nil
-    known[1]
+    known
   else
     n = length(cell_get(held))
     at = given(mem, 8 * n)
@@ -598,7 +598,7 @@ def lent_items(mem, held)
             now.words,
             range(n)
           ),
-          lent: append(now.lent, [[held, at]])
+          lent: assoc(now.lent, cell_number(held), at)
         }
       )
     )
@@ -610,9 +610,9 @@ end
 lent_side_by_side: the address of several cells of a guest that lie one word after the other, as the fields of one record do: the first cell's address tells where all of them are. A field that is a number and no cell is written there once. A record whose first cell has an address keeps it.
 """
 def lent_side_by_side(mem, cells)
-  known = find(cell_get(mem).lent, (p) -> same_cell?(p[0], cells[0]))
+  known = get(cell_get(mem).lent, cell_number(cells[0]))
   if known != nil
-    known[1]
+    known
   else
     at = given(mem, 8 * length(cells))
     now = cell_get(mem)
@@ -628,7 +628,11 @@ def lent_side_by_side(mem, cells)
             now.words,
             held
           ),
-          lent: append(now.lent, map((i) -> [cells[i], at + 8 * i], held))
+          lent: reduce(
+            (m, i) -> assoc(m, cell_number(cells[i]), at + 8 * i),
+            now.lent,
+            held
+          )
         }
       )
     )
@@ -663,17 +667,6 @@ def lent_at(mem, addr)
       held[:lent]
     end
   end
-end
-
-@doc """
-same_cell?: whether two cells are one: a mark put in the first is seen in the second.
-"""
-def same_cell?(a, b)
-  kept = cell_get(a)
-  cell_put(a, :marked_by_same_cell)
-  one = cell_get(b) == :marked_by_same_cell
-  cell_put(a, kept)
-  one
 end
 
 test "a run of bytes moved by the word is the one moved byte by byte, at every start and length"
@@ -845,7 +838,7 @@ test "a cell has one address, and both ways see a write"
   y = cell(3)
   at = lent(mem, x)
   assert lent(mem, x) == at
-  assert same_cell?(lent_at(mem, at), x)
+  assert lent_at(mem, at) == x
   yes = cell(false)
   told = lent(mem, yes)
   poke(mem, told, 1, 1)

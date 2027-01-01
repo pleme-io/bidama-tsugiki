@@ -1,6 +1,6 @@
 # Absorb the next language
 
-Up: [README](../README.md) · Doctrine: [`theory/TSUGIKI.md`](https://github.com/pleme-io/theory/blob/main/TSUGIKI.md) · Worked examples: [`bidama-yuketsu`](https://github.com/pleme-io/bidama-yuketsu) (Blood), [`bidama-hebi`](https://github.com/pleme-io/bidama-hebi) (Python), [`bidama-goban`](https://github.com/pleme-io/bidama-goban) (Go)
+Up: [README](../README.md) · Worked example: [`bidama-yuketsu`](https://github.com/pleme-io/bidama-yuketsu) (Blood). The Python and Go guests, `hebi` and `goban`, are not public yet.
 
 ```mermaid
 flowchart LR
@@ -38,8 +38,8 @@ find is written a second time.
 
 ## Give each construct one home
 
-Take the first row that fits, and only one. The reason is in
-[`theory/TSUGIKI.md`](https://github.com/pleme-io/theory/blob/main/TSUGIKI.md#the-map-one-construct-one-home).
+Take the first row that fits, and only one. A construct with two homes is repaired twice; with
+one, a repair made for one guest language reaches every other.
 
 | # | The construct | Its home |
 |---|---|---|

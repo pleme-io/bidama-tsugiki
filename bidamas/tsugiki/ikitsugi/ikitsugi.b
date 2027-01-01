@@ -366,12 +366,19 @@ def stepping(c, f)
 end
 
 @doc """
+LAST: the name a step gives its value when only the next step hands it on: the value is worked out in the step it belongs to, so no other thread runs between an effect and what the same function did before it.
+"""
+LAST = sym("last~")
+
+@doc """
 given: a value handed to what comes next, `k`: a name to call, or a function that writes the rest of the form around the value.
 """
 def given(k, v)
   if k[:s].nil?
     f = k.f
     f(v)
+  elsif k.back and list?(v) and not lambda?(v)
+    let_in(LAST, v, thunk([k.s, LAST]))
   elsif k.back
     thunk([k.s, v])
   else
@@ -972,4 +979,31 @@ test "a fault goes to the guard that stands ready"
     end
   )
   assert r == :mine
+end
+
+test "the last effect of a function runs in the same turn as what comes before it"
+  text = join(
+    [
+      "(let* ((hold 0) (main 0)) (begin",
+      "(set! hold (lambda (n) (if (< n 0) (rt-ask 1) (rt-say n))))",
+      "(set! main (lambda () (begin",
+      "(rt-go (lambda () (begin (rt-say 3) (rt-ask 1) (rt-say 4) (rt-ask 1) (rt-say 5) (rt-ask 1) (rt-say 6))))",
+      "(rt-ask 1)",
+      "(rt-say 1)",
+      "(hold 2)",
+      "(rt-ask 1)",
+      "(rt-ask 1)",
+      "7)))",
+      "main))"
+    ],
+    " "
+  )
+  said = cell([])
+  many = cell_get(TURN)
+  cell_put(TURN, 1)
+  r = answered(text, said)
+  cell_put(TURN, many)
+  assert r == 7
+  at_one = find_first((i) -> cell_get(said)[i] == 1, range(6))
+  assert cell_get(said)[at_one + 1] == 2
 end

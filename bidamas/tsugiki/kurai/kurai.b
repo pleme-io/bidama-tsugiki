@@ -16,7 +16,7 @@ AXES: each axis with blue's default first, then the positions a language may ask
 AXES = {
   numbers: {all: %w[vm native], built: %w[vm native]},
   memory: {all: %w[values addressed], built: %w[values addressed]},
-  tasks: {all: %w[turns processes], built: ["turns"]},
+  tasks: {all: %w[turns coroutines processes], built: ["turns"]},
   text: {all: %w[utf8 bytes], built: %w[utf8 bytes]}
 }
 
@@ -155,7 +155,10 @@ test "a wrong name is refused with the ones there are"
   assert refusal(() -> positions({}, "cobol", {})) ==
     [:bad_option, "`like` is one of `blue`, not `cobol`"]
   assert refusal(() -> positions({}, "blue", {tasks: "threads"})) ==
-    [:bad_option, "`tasks` is one of `turns`, `processes`, not `threads`"]
+    [
+      :bad_option,
+      "`tasks` is one of `turns`, `coroutines`, `processes`, not `threads`"
+    ]
   assert refusal(() -> positions({}, "blue", {tasks: "processes"})) ==
     [:bad_option, "`tasks: processes` is not built yet"]
 end

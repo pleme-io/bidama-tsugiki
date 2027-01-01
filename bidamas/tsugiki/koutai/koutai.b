@@ -6,20 +6,52 @@ koutai (交代, taking turns): the threads of a guest program, one at a time. Th
     held_up(t, waiting(() -> alone?(t), nil, false)) #=> true
 """
 
+use("kazu", %i[max min])
 use("kyohi", [:raised])
-use("retsu", %i[find_first first])
+use("retsu", %i[find_first first last])
 
 @doc """
-turns: a place for the threads of one program. `clock` tells milliseconds and `rest_for` lets the machine rest for some of them.
+turns: a place for the threads of one program. `clock` tells milliseconds and `rest_for` lets the machine rest for some of them. A guest that counts in a finer unit sets `tick` to how many of them make a millisecond.
 """
 def turns(clock, rest_for)
   {
     bodies: cell([]),
     now: cell(nil),
     around: cell((_b, f) -> f()),
+    asking: cell(false),
+    beneath: cell([]),
+    patience: cell(nil),
+    rounds: cell(0),
+    stops: cell((_w) -> false),
     clock:,
-    rest_for:
+    rest_for:,
+    tick: 1
   }
+end
+
+@doc """
+cells_of: the cells that hold where the threads of a program are, for a guest that keeps them and puts them back.
+"""
+def cells_of(t)
+  [t.bodies, t.now, t.beneath, t.rounds, t.asking]
+end
+
+@doc """
+emptied: no thread is left but the one that runs, as when a program starts.
+"""
+def emptied(t)
+  cell_put(t.bodies, [])
+  cell_put(t.now, nil)
+  cell_put(t.beneath, [])
+  cell_put(t.rounds, 0)
+  cell_put(t.asking, false)
+end
+
+@doc """
+patient_for: the nanoseconds after which a wait for the outside, or under a thread that only spins, is taken to have no end; nil waits as long as it takes.
+"""
+def patient_for(t, ns)
+  cell_put(t.patience, ns)
 end
 
 @doc """
@@ -31,10 +63,36 @@ def changing_hands(t, f)
 end
 
 @doc """
+stopping: how a thread whose body is a plain function stops where it waits: `f(wait)` comes back true once the thread has its next turn, and answers false when it cannot stop there. Until a guest sets it, such a wait holds the stack.
+"""
+def stopping(t, f)
+  cell_put(t.stops, f)
+end
+
+def set_aside(t, w)
+  stops = cell_get(t.stops)
+  not cell_get(t.now).nil? and stops(w)
+end
+
+@doc """
 waiting: what a thread waits for: `holds` says it is over; `until` is the time by the clock when it ends anyway, or nil; `outer` says that something outside the program may end it, so it is asked again after a rest.
 """
 def waiting(holds, until, outer)
-  {holds:, until:, outer:}
+  {holds:, until:, outer:, rest: nil, since: now_ns, spins: false}
+end
+
+@doc """
+resting: a wait for the outside that knows how to rest: `rest(ms)` comes back after that time, or sooner when something came.
+"""
+def resting(holds, until, rest)
+  {**waiting(holds, until, true), rest:}
+end
+
+@doc """
+spinning: the wait of a thread that reads a value over and over: it can always go on, after the others.
+"""
+def spinning()
+  {**waiting(() -> true, nil, false), spins: true}
 end
 
 @doc """
@@ -72,41 +130,106 @@ def late?(t, w)
 end
 
 @doc """
+come?: whether what a wait is for has come. `asked?` is true meanwhile, so that what is asked lets nobody else run.
+"""
+def come?(t, w)
+  holds = w.holds
+  held = cell_get(t.asking)
+  cell_put(t.asking, true)
+  out = begin
+    holds()
+  rescue e
+    cell_put(t.asking, held)
+    raise(e)
+  end
+  cell_put(t.asking, held)
+  out
+end
+
+def asked?(t)
+  cell_get(t.asking)
+end
+
+@doc """
 over?: whether what a wait is for has come, or its time has.
 """
 def over?(t, w)
-  holds = w.holds
-  holds() or late?(t, w)
+  come?(t, w) or late?(t, w)
+end
+
+@doc """
+MANY_ROUNDS: the turns that threads which only spin may take while somebody waits for a time, before the clock goes on.
+"""
+MANY_ROUNDS = 100
+
+def next_up(t, w)
+  bodies = cell_get(t.bodies)
+  b = find_first(
+    fn(x)
+      at = cell_get(x.wait)
+      at.nil? or not at.spins and over?(t, at)
+    end,
+    bodies
+  )
+  if not b.nil?
+    cell_put(t.rounds, 0)
+    b
+  else
+    s = find_first((x) -> cell_get(x.wait).spins, bodies)
+    if not s.nil? and (cell_get(t.rounds) < MANY_ROUNDS or not timed?(t, w))
+      cell_put(t.rounds, cell_get(t.rounds) + 1)
+      s
+    end
+  end
+end
+
+def waits(t, w)
+  filter(
+    (x) -> not x.nil?,
+    cons(w, map((b) -> cell_get(b.wait), cell_get(t.bodies)))
+  )
+end
+
+def timed?(t, w)
+  any?((x) -> x.outer or not x.until.nil?, waits(t, w))
 end
 
 @doc """
 turn: one ready thread goes on until it waits or ends; false when none is ready. The thread that went goes behind the others.
 """
 def turn(t)
-  b = find_first(
-    (x) -> cell_get(x.wait).nil? or over?(t, cell_get(x.wait)),
-    cell_get(t.bodies)
-  )
+  turn_under(t, nil)
+end
+
+def turn_under(t, w)
+  b = next_up(t, w)
   if b.nil?
     false
   else
-    cell_put(t.bodies, without(t, b))
-    before = cell_get(t.now)
-    around = cell_get(t.around)
-    go = b.go
-    cell_put(t.now, b)
-    r = begin
-      around(b, () -> go([:go, nil]))
-    rescue e
-      cell_put(t.now, before)
-      raise(e)
-    end
-    cell_put(t.now, before)
-    if r[0] == :gave
-      cell_put(b.wait, r[1])
-      cell_put(t.bodies, append(without(t, b), [b]))
-    end
+    given(t, b)
     true
+  end
+end
+
+@doc """
+given: a thread gets its turn now: it goes on until it waits or ends, and then goes behind the others.
+"""
+def given(t, b)
+  cell_put(t.bodies, without(t, b))
+  before = cell_get(t.now)
+  around = cell_get(t.around)
+  go = b.go
+  cell_put(t.now, b)
+  r = begin
+    around(b, () -> go([:go, nil]))
+  rescue e
+    cell_put(t.now, before)
+    raise(e)
+  end
+  cell_put(t.now, before)
+  if r[0] == :gave
+    cell_put(b.wait, r[1])
+    cell_put(t.bodies, append(without(t, b), [b]))
   end
 end
 
@@ -115,20 +238,23 @@ def without(t, b)
 end
 
 @doc """
-held_up: wait here, on blue's own stack, while the other threads take their turns: true when what the wait is for has come, false when its time came first. Every wait gives the others one turn at least. A wait that nothing can end is refused by name.
+held_up: wait here while the other threads take their turns, set aside when the thread can stop, and else on blue's own stack: true when what the wait is for has come, false when its time came first. Every wait gives the others one turn at least. A wait that nothing can end is refused by name, and so is one that holds the stack another wait, which is over, needs to go on.
 """
 def held_up(t, w)
-  holds = w.holds
-  if holds()
+  if come?(t, w)
     true
   else
-    went = turn(t)
-    if holds()
+    went = set_aside(t, w) or over(t, w, () -> turn_under(t, w))
+    if come?(t, w)
       true
     elsif late?(t, w)
       false
     else
       if not went
+        if (w.until.nil? or w.outer) and
+            any?((x) -> over?(t, x), cell_get(t.beneath))
+          raise(:guest_tangled, TANGLED)
+        end
         rested(t, w)
       end
       held_up(t, w)
@@ -136,31 +262,99 @@ def held_up(t, w)
   end
 end
 
+TANGLED = "two threads that wait for each other in turn on one stack"
+
+@doc """
+over: run something while a wait stays under it on the stack.
+"""
+def over(t, w, f)
+  held = cell_get(t.beneath)
+  cell_put(t.beneath, append(held, [w]))
+  out = begin
+    f()
+  rescue e
+    cell_put(t.beneath, held)
+    raise(e)
+  end
+  cell_put(t.beneath, held)
+  out
+end
+
+@doc """
+give_way: somebody else gets a turn, and whether there was anybody. When all the others wait for a time, the time passes.
+"""
+def give_way(t)
+  if set_aside(t, spinning) or turn(t)
+    true
+  elsif timed?(t, nil)
+    rested(t, nil)
+    true
+  else
+    false
+  end
+end
+
+def worn?(t, since)
+  patience = cell_get(t.patience)
+  not patience.nil? and now_ns - since > patience
+end
+
+@doc """
+tangled?: whether a thread has run on top of another one's wait for longer than the program is patient. One that spins on a value only the thread under it can write never ends.
+"""
+def tangled?(t)
+  under = cell_get(t.beneath)
+  under != [] and worn?(t, last(under).since)
+end
+
+SHORT_MS = 2
+
+LONG_MS = 20
+
 @doc """
 rested: nothing is ready: the machine rests until the next time a wait names, or a short while when the world outside may end one.
 """
 def rested(t, w)
-  all = cons(w, map((b) -> cell_get(b.wait), cell_get(t.bodies)))
+  all = waits(t, w)
   times = map((x) -> x.until, filter((x) -> not x.until.nil?, all))
-  if any?((x) -> x.outer, all)
-    pause(t, 1)
-  elsif times == []
-    raise(:guest_stuck, "every thread of the program waits for another")
-  else
+  outer = filter((x) -> x.outer, all)
+  fresh = find_first((x) -> not worn?(t, x.since), outer)
+  cell_put(t.rounds, 0)
+  if not fresh.nil?
+    rest_outside(t, fresh, times, length(outer))
+  elsif times != []
     clock = t.clock
-    soonest = reduce(
-      fn(a, b)
-        if b < a
-          b
-        else
-          a
-        end
-      end,
-      first(times),
-      times
-    )
-    pause(t, soonest - clock())
+    pause(t, soonest(times) - clock())
+  elsif outer != []
+    raise(:guest_stuck, "nothing came from outside")
+  else
+    raise(:guest_stuck, "every thread of the program waits for another")
   end
+end
+
+def rest_outside(t, w, times, many)
+  rest = w.rest
+  if rest.nil?
+    pause(t, t.tick)
+  else
+    step = if many == 1
+      LONG_MS
+    else
+      SHORT_MS
+    end
+    clock = t.clock
+    rest(
+      if times == []
+        step
+      else
+        min(step, floor(max(0, soonest(times) - clock()) / t.tick) + 1)
+      end
+    )
+  end
+end
+
+def soonest(times)
+  reduce(min, first(times), times)
 end
 
 def pause(t, ms)
@@ -176,10 +370,9 @@ waited: a wait as a body gives it: `inner(signal)` answers `[:gave, w]` until th
 def waited(t, w)
   gave = cell(false)
   fn(signal)
-    holds = w.holds
     if signal[0] == :raise
       raise(signal[1])
-    elsif holds()
+    elsif come?(t, w)
       [:ended, true]
     elsif cell_get(gave) and late?(t, w)
       [:ended, false]
@@ -280,4 +473,130 @@ test "a wait gives the others one turn even when its time is now"
     end
   )
   assert held_up(k.t, waiting(() -> cell_get(open), 0, false))
+end
+
+test "a thread that only spins goes after the others, and does not hold the clock"
+  k = ticking
+  spun = cell(0)
+  done = cell(false)
+  started(
+    k.t,
+    2,
+    fn(_s)
+      cell_put(spun, cell_get(spun) + 1)
+      if cell_get(done)
+        [:ended, nil]
+      else
+        [:gave, spinning]
+      end
+    end
+  )
+  asleep = waited(k.t, waiting(() -> false, 50, false))
+  started(
+    k.t,
+    3,
+    fn(signal)
+      r = asleep(signal)
+      cell_put(done, r[0] == :ended)
+      r
+    end
+  )
+  assert held_up(k.t, waiting(() -> alone?(k.t), nil, false))
+  assert cell_get(k.at) == 50
+  assert cell_get(spun) <= MANY_ROUNDS + 3
+end
+
+test "a wait on the stack of one that is over is refused by name"
+  k = ticking
+  open = cell(false)
+  started(
+    k.t,
+    2,
+    fn(_s)
+      cell_put(open, true)
+      held_up(k.t, waiting(() -> false, nil, false))
+      [:ended, nil]
+    end
+  )
+  assert raised(
+    () -> held_up(k.t, waiting(() -> cell_get(open), nil, false))
+  ) == :guest_tangled
+  emptied(k.t)
+  assert alone?(k.t) and not tangled?(k.t)
+end
+
+test "a wait for the outside rests by its own way, and not for ever"
+  k = ticking
+  rests = cell([])
+  rest = (ms) -> cell_put(rests, append(cell_get(rests), [ms]))
+  came = () -> length(cell_get(rests)) == 2
+  assert held_up(k.t, resting(came, nil, rest))
+  assert cell_get(rests) == [LONG_MS, LONG_MS]
+  cell_put(rests, [])
+  assert held_up(k.t, resting(came, 5, rest))
+  assert cell_get(rests) == [6, 6]
+  patient_for(k.t, 0)
+  never = resting(() -> false, nil, (_ms) -> sleep(0.001))
+  assert raised(() -> held_up(k.t, never)) == :guest_stuck
+end
+
+test "giving way lets one go, lets time pass, and says when nobody is there"
+  k = ticking
+  assert not give_way(k.t)
+  started(k.t, 2, waited(k.t, waiting(() -> false, 9, false)))
+  assert give_way(k.t)
+  assert give_way(k.t)
+  assert cell_get(k.at) == 9
+  assert give_way(k.t)
+  assert not give_way(k.t)
+  assert length(cells_of(k.t)) == 5
+end
+
+test "what a wait asks runs while nobody else may"
+  k = ticking
+  seen = cell(nil)
+  ask = waiting(
+    fn()
+      cell_put(seen, asked?(k.t))
+      true
+    end,
+    nil,
+    false
+  )
+  assert come?(k.t, ask)
+  assert cell_get(seen)
+  assert not asked?(k.t)
+  assert raised(
+    () -> come?(k.t, waiting(() -> raise(:oops, "x"), nil, false))
+  ) == :oops
+  assert not asked?(k.t)
+end
+
+test "a thread that can stop where it waits gives the stack back"
+  k = ticking
+  said = cell([])
+  say = (x) -> cell_put(said, append(cell_get(said), [x]))
+  stopping(
+    k.t,
+    fn(w)
+      say([own_id(k.t), w.spins])
+      true
+    end
+  )
+  assert held_up(k.t, waiting(() -> true, nil, false))
+  assert cell_get(said) == []
+  open = cell(0)
+  started(
+    k.t,
+    4,
+    fn(_s)
+      assert give_way(k.t)
+      came = waiting(() -> cell_get(open) == 1, nil, false)
+      cell_put(open, 1)
+      assert held_up(k.t, came)
+      [:ended, nil]
+    end
+  )
+  assert turn(k.t)
+  assert cell_get(said) == [[4, true]]
 end

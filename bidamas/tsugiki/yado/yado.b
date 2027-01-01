@@ -5,15 +5,17 @@ yado: the machine under a guest program. The guest's own library holds its servi
 """
 
 use("junjo", [:sort_by])
-use("moji", [:includes])
+use("moji", %i[after_first includes])
 use("retsu", [:first])
 use("tsugiki/mochimono", [:setting])
 use("tsugiki/nagare")
+use("tsugiki/nifuda", [:mode_put])
 
 OPEN = cell({held: {}})
 
 NOT_FOUND = 2
 IO_FAULT = 5
+DENIED = 13
 BAD_FILE = 9
 EXISTS = 17
 NOT_DIR = 20
@@ -159,7 +161,7 @@ def opened(path, can)
     why = if not there or member?("empties", can)
       put_whole(path, [])
     else
-      0
+      refused_ways(path, can)
     end
     if why != 0
       [why, 0]
@@ -167,6 +169,27 @@ def opened(path, can)
       [0, numbered({path:, can:, at: 0})]
     end
   end
+end
+
+@doc """
+refused_ways: 0 when a file that is there lets itself be read, and written when that is asked, or the machine's error. A pipe or a device is not touched to ask.
+"""
+def refused_ways(path, can)
+  nth(
+    0,
+    wired(
+      fn()
+        if file_status(path).kind == :file
+          if member?("reads", can)
+            read_bytes(path, 0, 0)
+          end
+          if member?("writes", can)
+            write_bytes(path, [], 0)
+          end
+        end
+      end
+    )
+  )
 end
 
 def numbered(h)
@@ -248,6 +271,20 @@ DARWIN = {
   114 => 37,
   115 => 36
 }
+
+@doc """
+numbered_as_linux: an error number of this table's as a guest that lives on Linux knows it.
+
+    map(numbered_as_linux, [2, 66, 62]) #=> [2, 39, 40]
+"""
+def numbered_as_linux(n)
+  row = find(map_entries(DARWIN), (kv) -> kv[1] == n)
+  if row.nil?
+    n
+  else
+    row[0]
+  end
+end
 
 def wired(f)
   [0, f()]
@@ -922,6 +959,9 @@ def shut(fd)
       counted(h, -1)
     end
     cell_put(OPEN, {held: dissoc(t.held, fd)})
+    if h[:left] == true and kept_open(h.path) == []
+      rm_rf(path_dirname(h.path))
+    end
     carry
     0
   end
@@ -941,15 +981,22 @@ def read_from(fd, at, n)
   elsif is_dir?(h.path)
     [IS_DIR, []]
   else
-    left = max_of(0, file_size(h.path) - at)
-    [
-      0,
-      if n < 0 or n > left
-        read_bytes(h.path, at, left)
-      else
-        read_bytes(h.path, at, n)
+    size = file_size(h.path)
+    left = if size == 0
+      PIPE_ROOM
+    else
+      max_of(0, size - at)
+    end
+    r = wired(
+      fn()
+        if n < 0 or n > left
+          read_bytes(h.path, at, left)
+        else
+          read_bytes(h.path, at, n)
+        end
       end
-    ]
+    )
+    [r[0], r[1] or []]
   end
 end
 
@@ -977,7 +1024,7 @@ def write_over(fd, at, bytes)
   elsif at - file_size(h.path) > WIDEST_GAP
     TOO_BIG
   else
-    put_at(h.path, bytes, at)
+    put_anyway(h.path, bytes, at)
   end
 end
 
@@ -986,6 +1033,67 @@ put_at: bytes put over a part of a file by its path; 0, or the machine's error.
 """
 def put_at(path, bytes, at)
   wired(() -> write_bytes(path, bytes, at))[0]
+end
+
+@doc """
+put_anyway: bytes put over a part of a file that was open to be written before its mode said no, as a machine allows.
+"""
+def put_anyway(path, bytes, at)
+  why = put_at(path, bytes, at)
+  if why != DENIED
+    why
+  else
+    mode = file_status(path).mode
+    r = wired(
+      fn()
+        mode_put(path, bit_or(mode, 128))
+        write_bytes(path, bytes, at)
+        mode_put(path, mode)
+      end
+    )
+    r[0]
+  end
+end
+
+@doc """
+kept_open: the numbers under which a path is open.
+"""
+def kept_open(path)
+  filter(
+    (kv) -> kv[1].path == path and path != "",
+    map_entries(cell_get(OPEN).held)
+  )
+end
+
+@doc """
+set_aside: what is open at a path goes on being read and written after the name is gone, as a machine has it: the bytes move to a place of their own until the last number for them is shut.
+"""
+def set_aside(path)
+  rows = kept_open(path)
+  if rows != [] and not is_dir?(path)
+    away = "#{temp_dir("yado")}/left"
+    write_bytes(away, read_bytes(path))
+    map((kv) -> keep(kv[0], {**kv[1], path: away, left: true}), rows)
+  end
+  nil
+end
+
+@doc """
+followed: what is open below a path that has a new name is read and written there.
+"""
+def followed(from, to)
+  map(
+    fn(kv)
+      h = kv[1]
+      if h.path == from
+        keep(kv[0], {**h, path: to})
+      elsif starts_with?(h.path, "#{from}/")
+        keep(kv[0], {**h, path: "#{to}/#{after_first(h.path, "#{from}/")}"})
+      end
+    end,
+    map_entries(cell_get(OPEN).held)
+  )
+  nil
 end
 
 def max_of(a, b)
@@ -1024,10 +1132,18 @@ end
 def gone(path)
   if not path_exists(path)
     absent(path)
-  elsif is_dir?(path) and length(ls(path)) > 0
+  elsif file_status(path, false).kind == :dir and length(ls(path)) > 0
     NOT_EMPTY
   else
-    wired(() -> rm_rf(path))[0]
+    nth(
+      0,
+      wired(
+        fn()
+          set_aside(path)
+          rm_rf(path)
+        end
+      )
+    )
   end
 end
 
@@ -1055,8 +1171,16 @@ def moved(from, to)
   if not path_exists(from) or not is_dir?(folder(to))
     NOT_FOUND
   else
-    rename_file(from, to)
-    0
+    nth(
+      0,
+      wired(
+        fn()
+          set_aside(to)
+          rename_file(from, to)
+          followed(from, to)
+        end
+      )
+    )
   end
 end
 
@@ -1091,18 +1215,26 @@ end
 def sent(fd, bytes)
   text = bytes_text(bytes) rescue nil
   if text.nil?
-    write_bytes(
-      if fd == 2
-        "/dev/stderr"
-      else
-        "/dev/stdout"
-      end,
-      bytes
-    )
+    passed_on(fd, bytes)
     0
   else
     said(fd, text)
   end
+end
+
+@doc """
+passed_on: bytes that are no text, to this program's own output or errors. blue writes only text there, so a child that holds the same open file writes them: opened again by name, a file would start from a place of its own.
+"""
+def passed_on(fd, bytes)
+  dir = temp_dir("yado")
+  write_bytes("#{dir}/b", bytes)
+  words = if fd == 2
+    ["/bin/sh", "-c", "exec cat \"$1\" >&2", "sh"]
+  else
+    ["cat"]
+  end
+  exec_check(*append(words, ["#{dir}/b"]))
+  rm_rf(dir)
 end
 
 def argument(i)
@@ -1288,18 +1420,31 @@ test "an open file does only what it was opened for, and its place moves"
   assert whole(path) == [0, [1, 2, 3, 4]]
 end
 
+@doc """
+comes?: whether something can be read from a socket within so many looks. A test's clock is virtual, so a wait there looks once and jumps to its end, while the machine brings the bytes in its own time.
+"""
+def comes?(fd, looks)
+  if rested(fd, false, 0)
+    true
+  elsif looks == 0
+    false
+  else
+    comes?(fd, looks - 1)
+  end
+end
+
 test "a socket takes a connection, and each side reads what the other wrote"
   l = listening("127.0.0.1:0")[1]
   assert taken(l) == [LATER, 0]
   port = port_at(l)[1]
   assert listening("127.0.0.1:#{port}")[0] > 0
   c = dialled("127.0.0.1:#{port}", 1000)[1]
-  assert rested(l, false, 1000)
+  assert comes?(l, 100_000)
   s = taken(l)[1]
   assert heard_from(c, 9) == [LATER, []]
   assert not rested(c, false, 0)
   assert told_to(s, [1, 2, 3]) == [0, 3]
-  assert rested(c, false, 1000)
+  assert comes?(c, 100_000)
   assert there_now(c) == [0, 3]
   assert heard_from(c, 2) == [0, [1, 2]]
   assert heard_from(c, 9) == [0, [3]]
@@ -1308,7 +1453,7 @@ test "a socket takes a connection, and each side reads what the other wrote"
   assert patient(c, false) == 0
   assert not patient?(c)
   assert shut(s) == 0
-  assert rested(c, false, 1000)
+  assert comes?(c, 100_000)
   assert heard_from(c, 9) == [0, []]
   assert shut(c) == 0
   assert shut(l) == 0
@@ -1530,19 +1675,64 @@ test "a wire is fed from a pipe and from a file until each is empty and shut", {
 }
   door = listening("127.0.0.1:0")[1]
   near = dialled("127.0.0.1:#{port_at(door)[1]}", 1000)[1]
-  assert rested(door, false, 1000)
+  assert comes?(door, 100_000)
   far = tcp_accept(held(door).wire)
   [out, in_end] = piped
   told_to(in_end, [1, 2])
   assert fed?({wire: far, fd: out, way: :to})
-  assert rested(near, false, 1000)
+  assert comes?(near, 100_000)
   assert heard_from(near, 9) == [0, [1, 2]]
   dir = temp_dir("yado-fed")
   put_whole("#{dir}/a", [3, 4])
   f = opened("#{dir}/a", ["reads"])[1]
   assert not fed?({wire: far, fd: f, way: :to})
-  assert rested(near, false, 1000)
+  assert comes?(near, 100_000)
   assert heard_from(near, 9) == [0, [3, 4]]
   map(shut, [out, in_end, near, door])
   rm_rf(dir)
+end
+
+test "a file that is open goes on when its name is gone, moves with a new name, and asks its mode once", {
+  kind: :integration,
+  allow: %i[entropy environment filesystem process]
+}
+  dir = temp_dir("yado")
+  a = opened("#{dir}/a", %w[reads writes makes])[1]
+  assert write_next(a, [1, 2, 3]) == 0
+  b = opened("#{dir}/a", ["reads"])[1]
+  assert moved("#{dir}/a", "#{dir}/b") == 0
+  assert write_next(a, [4]) == 0
+  assert read_next(b, 9) == [0, [1, 2, 3, 4]]
+  assert gone("#{dir}/b") == 0
+  assert names_in(dir) == [0, []]
+  assert write_next(a, [5]) == 0
+  assert read_next(b, 9) == [0, [5]]
+  left = held(a).path
+  shut(a)
+  assert path_exists(left)
+  shut(b)
+  assert not path_exists(left)
+  c = opened("#{dir}/c", %w[writes makes])[1]
+  mode_put("#{dir}/c", 256)
+  assert write_next(c, [6]) == 0
+  assert file_status("#{dir}/c").mode == 256
+  assert opened("#{dir}/c", ["writes"])[0] == DENIED
+  shut(c)
+  assert gone("#{dir}/c") == 0
+end
+
+test "bytes that are no text reach the program's own errors", {
+  kind: :integration,
+  allow: %i[entropy filesystem process]
+}
+  assert sent(2, [255, 10]) == 0
+end
+
+test "a file whose length the machine does not say is read all the same", {
+  kind: :integration,
+  allow: [:filesystem]
+}
+  fd = opened("/dev/zero", ["reads"])[1]
+  assert read_next(fd, 3) == [0, [0, 0, 0]]
+  shut(fd)
 end

@@ -268,8 +268,38 @@ def named_seen(s, name)
   }
 end
 
-def stops_here?(c, body)
-  waits?(asks(body, c.law, NOTHING_ASKED), c.seen)
+@doc """
+stops_here?: whether a form itself may wait, what stands in a function within left out: `asks` and `waits?` at once, over at the first thing that may.
+"""
+def stops_here?(c, f)
+  if not list?(f) or f == [] or lambda?(f)
+    false
+  else
+    n = head_name(f)
+    waits_at?(c, f, n) or
+      (
+        get(c.law.holds, n) != nil or
+        member?(n, c.law.starts) and f[1] != nil and length(f) == 3
+      ) and any?((x) -> lambda?(x) and stops_here?(c, x[2]), f) or
+      any?((x) -> list?(x) and stops_here?(c, x), f)
+  end
+end
+
+def waits_at?(c, f, n)
+  if get(c.law.stops, n) != nil and not at_once?(f)
+    true
+  elsif symbol?(f[0])
+    get(c.seen.names, n) == true
+  elsif list?(f[0]) and f[0] != []
+    m = way_called(f, c.law)
+    if m != nil
+      get(c.seen.methods, m) == true
+    else
+      value_called(f) != nil and get(c.seen.counts, length(f) - 1) == true
+    end
+  else
+    false
+  end
 end
 
 def fresh(c, base)
@@ -1006,4 +1036,27 @@ test "the last effect of a function runs in the same turn as what comes before i
   assert r == 7
   at_one = find_first((i) -> cell_get(said)[i] == 1, range(6))
   assert cell_get(said)[at_one + 1] == 2
+end
+
+test "asking at once says the same as asking and then judging"
+  c = {
+    law: names_of(
+      {
+        stops: {"rt-ask" => "rt-ask-on"},
+        holds: {"rt-hold" => "rt-hold-on"},
+        starts: ["rt-go"],
+        ways: {"rt-way" => "rt-way-on"}
+      }
+    ),
+    seen: {
+      names: {"f" => true},
+      counts: {"2" => true, 2 => true},
+      methods: {"m" => true}
+    }
+  }
+  forms = read_forms("1 (g 1) (f 1) (g (f 1)) (rt-ask 1) (rt-ask 1 #t) (lambda (x) (f x)) (let* ((a (f 1))) a) (rt-hold (lambda () (f 1))) (rt-hold (lambda () (g 1))) (g (lambda () (f 1))) (rt-go (lambda () (f 1))) (rt-go 1 (lambda () (f 1))) ((rt-way o \"m\") 1) ((rt-way o \"n\") 1) ((nth 0 v) 1 2) ((nth 0 v) 1)")
+  said = map((f) -> stops_here?(c, f), forms)
+  assert said ==
+    map((f) -> waits?(asks(f, c.law, NOTHING_ASKED), c.seen), forms)
+  assert length(filter((x) -> x, said)) == 8
 end

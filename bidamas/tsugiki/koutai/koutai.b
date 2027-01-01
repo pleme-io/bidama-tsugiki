@@ -9,6 +9,7 @@ koutai (交代, taking turns): the threads of a guest program, one at a time. Th
 use("kazu", %i[max min])
 use("kyohi", [:raised])
 use("retsu", %i[find_first first last])
+use("tsugiki/nagare", %i[defer_step deferred each_of edited gathered])
 
 @doc """
 turns: a place for the threads of one program. `clock` tells milliseconds and `rest_for` lets the machine rest for some of them. A guest that counts in a finer unit sets `tick` to how many of them make a millisecond.
@@ -620,6 +621,31 @@ def played(t, ball, say, who)
   else
     0
   end
+end
+
+test "a thread waits in the body of a loop, in a cleanup and while it gathers a list"
+  k = ticking
+  stops_anywhere(k.t)
+  said = cell([])
+  say = (x) -> cell_put(said, append(cell_get(said), [x]))
+  slow = fn(x)
+    give_way(k.t)
+    say(x)
+    x
+  end
+  carried(
+    k.t,
+    2,
+    fn()
+      each_of([1, 2], slow)
+      edited([3], (x) -> slow(cell_get(x)), (_) -> nil, () -> nil)
+      deferred((steps) -> defer_step(steps, true, () -> slow(4)))
+      say(gathered([5, 6], (x) -> slow(x) == 6, slow))
+    end
+  )
+  carried(k.t, 3, () -> each_of(%i[a b], slow))
+  assert held_up(k.t, waiting(() -> alone?(k.t), nil, false))
+  assert cell_get(said) == [1, :a, 2, :b, 3, 4, 5, 6, 6, [6]]
 end
 
 test "what a thread on a stack of its own raises comes out of its turn"

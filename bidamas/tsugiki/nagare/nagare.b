@@ -148,9 +148,39 @@ def walked(xs, i, n, body, other)
   end
 end
 
+@doc """
+each_of: `body` for each element in order. It is a call of its own and no built-in's callback, so a body that waits inside a coroutine can stop here.
+
+    each_of([1, 2], (x) -> x) #=> nil
+"""
 def each_of(xs, body)
-  map(body, xs)
-  nil
+  each_from(xs, 0, length(xs), body)
+end
+
+def each_from(xs, i, n, body)
+  if i < n
+    body(xs[i])
+    each_from(xs, i + 1, n, body)
+  end
+end
+
+@doc """
+gathered: what `body` answers for each element that `keep` accepts, in order; `keep` may be nil. Like `each_of`, either one may wait inside a coroutine.
+
+    gathered([1, 2, 3], (x) -> x > 1, (x) -> x * 10) #=> [20, 30]
+"""
+def gathered(xs, keep, body)
+  done = cell([])
+  each_of(
+    xs,
+    fn(x)
+      if keep.nil? or keep(x)
+        v = body(x)
+        cell_put(done, cons(v, cell_get(done)))
+      end
+    end
+  )
+  reverse(cell_get(done))
 end
 
 @doc """
@@ -162,7 +192,8 @@ def edited(xs, body, put, other)
   left = cell([false, nil])
   after(
     fn()
-      map(
+      each_of(
+        xs,
         fn(x)
           if not cell_get(left)[0]
             cell_put(now, cell(x))
@@ -170,8 +201,7 @@ def edited(xs, body, put, other)
             cell_put(done, cons(cell_get(cell_get(now)), cell_get(done)))
             cell_put(now, nil)
           end
-        end,
-        xs
+        end
       )
     end,
     fn()
@@ -228,14 +258,14 @@ def deferred(body)
 end
 
 def unwind(steps, failed)
-  map(
+  each_of(
+    cell_get(steps),
     fn(s)
       if s[0] or failed
         f = s[1]
         f()
       end
-    end,
-    cell_get(steps)
+    end
   )
 end
 
@@ -287,6 +317,14 @@ test "a loop over a list or over numbers ends by a break, by its end, or goes on
   assert count_loop(0, 3, true, at_two, () -> :ended) == 2
   assert count_loop(3, 3, false, stop, () -> :ended) == :ended
   assert stop_of(0, -1, true) == 9_223_372_036_854_775_807
+end
+
+test "a list is gathered from the elements that are kept, and from all when nothing chooses"
+  assert gathered([1, 2, 3], (x) -> x != 2, (x) -> x * 10) == [10, 30]
+  assert gathered([1, 2], nil, (x) -> x) == [1, 2]
+  assert gathered([], nil, stop) == []
+  assert guarded(() -> gathered([1], nil, (_) -> fail_with(:no)), (v) -> v) ==
+    :no
 end
 
 test "a loop with a condition runs while it holds"

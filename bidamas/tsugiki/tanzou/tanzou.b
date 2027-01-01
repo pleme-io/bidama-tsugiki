@@ -484,7 +484,8 @@ CODES = {
   "<=" => "g",
   ">=" => "l",
   "equal?" => "ne",
-  "rt-below" => "ae"
+  "rt-below" => "ae",
+  "unsigned_less?" => "ae"
 }
 
 FLOAT_CODES = {
@@ -661,6 +662,8 @@ def exact(f)
   h = head_of(f)
   if h != "if" and h != "let"
     f
+  elsif h == "if" and length(f) == 4 and stands_for?(f[2], f[3])
+    f[3]
   else
     ends = endings(f)
     safe = find(ends, (x) -> starts_with?(head_of(x) or "", "rt-"))
@@ -675,6 +678,32 @@ def exact(f)
     else
       f
     end
+  end
+end
+
+@doc """
+stands_for?: whether the quick form is the division or the remainder that truncates, written for words that are not negative.
+"""
+def stands_for?(quick, safe)
+  h = head_of(safe)
+  if list?(safe) and
+      length(safe) == 3 and
+      (h == "rt-div" or h == "rt-rem") and
+      member?(head_of(quick), %w[/ mod])
+    a = safe[1]
+    b = safe[2]
+    if h == "rt-rem"
+      head_of(quick) == "mod" and rest(quick) == [a, b]
+    else
+      head_of(quick) == "/" and
+        quick[2] == b and
+        head_of(quick[1]) == "-" and
+        quick[1][1] == a and
+        head_of(quick[1][2]) == "mod" and
+        rest(quick[1][2]) == [a, b]
+    end
+  else
+    false
   end
 end
 
@@ -780,7 +809,15 @@ UNSIGNED = {
   "rt-sub-u64" => "sub",
   "rt-mul-u64" => "mul",
   "rt-div-u64" => "div",
-  "rt-rem-u64" => "rem"
+  "rt-rem-u64" => "rem",
+  "unsigned_div" => "div",
+  "unsigned_mod" => "rem"
+}
+
+SHIFTS = {
+  "shift_left" => "shl",
+  "shift_right" => "sar",
+  "shift_right_logical" => "shr"
 }
 
 INSIDE = {"rt-add-in" => "+", "rt-sub-in" => "-", "rt-mul-in" => "*"}
@@ -836,6 +873,22 @@ def value(c, env, whole)
   elsif h == "bit_not"
     x = value(c, env, f[1])
     [append(x[0], [{op: "not", dst: "rax"}]), :int]
+  elsif get(SHIFTS, h or "") != nil
+    shifted_by(c, env, get(SHIFTS, h), f[1], f[2], 64)
+  elsif get(UNSIGNED, h or "") != nil
+    unsigned(c, env, get(UNSIGNED, h), f[1], f[2])
+  elsif h == "/" and length(f) == 3
+    x = signed(c, env, "div", f[1], f[2])
+    [append(x[0], [{op: "cmp", dst: "rdx", imm: 0}], trap_if("ne")), :int]
+  elsif h == "mod"
+    x = signed(c, env, "rem", f[1], f[2])
+    [append(x[0], [{op: "cmp", dst: "rax", imm: 0}], trap_if("l")), :int]
+  elsif h == "to_float"
+    x = value(c, env, f[1])
+    if x[1] != :int
+      unforged("a double of #{kind_name(x[1])}")
+    end
+    [append(x[0], as_double), :float]
   elsif h != nil and starts_with?(h, "rt-")
     guest_word(c, env, h, rest(f))
   elsif h != nil
@@ -870,8 +923,10 @@ def guest_word(c, env, h, xs)
   elsif get(INSIDE, h) != nil
     x = arith(c, env, get(INSIDE, h), xs[2], xs[3], true)
     [append(x[0], within(xs[0], xs[1])), x[1]]
-  elsif h == "rt-rem-in"
+  elsif h == "rt-rem-in" or h == "rt-rem"
     signed(c, env, "rem", xs[0], xs[1])
+  elsif h == "rt-div"
+    signed(c, env, "div", xs[0], xs[1])
   elsif h == "rt-div-in"
     x = signed(c, env, "div", xs[2], xs[3])
     [append(x[0], within(xs[0], xs[1])), :int]
@@ -894,7 +949,7 @@ def guest_word(c, env, h, xs)
       xs[3],
       xs[0]
     )
-  elsif h == "rt-float-div"
+  elsif h == "rt-float-div" or h == "rt-div-float"
     o = operands(c, env, xs[0], xs[1])
     if o.a != :float or o.b != :float
       unforged("a division of #{kind_name(o.a)} by #{kind_name(o.b)}")
@@ -957,6 +1012,14 @@ def past(c, env, xs)
   ]
 end
 
+def as_double()
+  [
+    {op: "movq_in", dst: "xmm0", src: "rax"},
+    {op: "cvtsi2sd", dst: "xmm0", src: "rax"},
+    {op: "movq_out", dst: "rax", src: "xmm0"}
+  ]
+end
+
 @doc """
 turned: a number taken to another width or to a double, where that is the same number; any other turn is refused or traps.
 """
@@ -972,18 +1035,7 @@ def turned(c, env, from, name, a)
     else
       []
     end
-    [
-      append(
-        x[0],
-        guard,
-        [
-          {op: "movq_in", dst: "xmm0", src: "rax"},
-          {op: "cvtsi2sd", dst: "xmm0", src: "rax"},
-          {op: "movq_out", dst: "rax", src: "xmm0"}
-        ]
-      ),
-      :float
-    ]
+    [append(x[0], guard, as_double), :float]
   elsif get(UNSIGNED_WIDTHS, from) != nil and
       (
         get(UNSIGNED_WIDTHS, to) != nil and
@@ -1277,6 +1329,18 @@ PROGRAMS = [
   ["(rt-shr 64 false n 60)", :int, :int, -1, [15]],
   ["(rt-shr 64 true -8 n)", :int, :int, 64, nil],
   ["(rt-below n 2)", :int, :bool, -1, [false]],
+  ["(unsigned_less? 2 n)", :int, :bool, -1, [true]],
+  ["(unsigned_div n 7)", :int, :int, -1, [2_635_249_153_387_078_802]],
+  ["(unsigned_mod n 7)", :int, :int, -1, [1]],
+  ["(shift_right (shift_left n 56) 56)", :int, :int, 255, [-1]],
+  ["(shift_right_logical n 60)", :int, :int, -1, [15]],
+  ["(/ (- n (mod n 7)) 7)", :int, :int, 100, [14]],
+  ["(/ n 7)", :int, :int, 100, nil],
+  ["(mod n 7)", :int, :int, -1, nil],
+  ["(rt-div n 7)", :int, :int, -100, [-14]],
+  ["(rt-rem n 7)", :int, :int, -100, [-2]],
+  ["(rt-div 7 n)", :int, :int, 0, nil],
+  ["(rt-div-float 1.0 (to_float n))", :int, :float, 4, [0.25]],
   ["(if (< n 0) (- n) n)", :int, :int, -5, [5]],
   ["(* n 0.5)", :float, :float, 3.0, [1.5]],
   ["(- n)", :float, :float, 1.5, [-1.5]],
@@ -1370,6 +1434,16 @@ test "a choice between a fast and a safe way is the one safe operation"
     read_forms("(let ((n (g a))) (if (>= n 0) (wrapping_add n 1) (rt-add-u64 n 1)))")
   )
   assert exact(named) == named
+end
+
+test "a quick division and its safe way are the one that truncates"
+  both = first(read_forms("(if (< -1 a) (/ (- a (mod a b)) b) (rt-div a b))"))
+  assert exact(both) == both[3]
+  left = first(read_forms("(if (< -1 a) (mod a b) (rt-rem a b))"))
+  assert exact(left) == left[3]
+  other = first(read_forms("(if (< -1 a) (mod b a) (rt-rem a b))"))
+  assert exact(other) == other
+  assert exact(first(read_forms("(if (< -1 a) 3 4)")))[3] == 4
 end
 
 test "words cross as hex digits"

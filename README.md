@@ -5,7 +5,7 @@ language. Two guests stand on it: Blood (`bidama-yuketsu`) and Python (`bidama-h
 
 ```mermaid
 flowchart BT
-  t["tsugiki: 24 shared parts"] --> y["yuketsu: Blood"]
+  t["tsugiki: 26 shared parts"] --> y["yuketsu: Blood"]
   t --> h["hebi: Python"]
   t -.-> n["the next guest"]
 ```
@@ -17,7 +17,7 @@ flowchart BT
 | numbers | `haba` (fixed widths), `keta` (any size), `shousuu` (a Float in digits) |
 | values | `sekijun` (a table in order), `namamoji` (text of any bytes), `yomikae` (text to bytes and back in every encoding, half characters included), `kiokuiki` (memory with addresses), `moyou` (patterns), `yobisaki` (classes) |
 | the machine | `yado` (files, sockets, clocks), `haken` (child programs), `mihari` (what is ready), `mochimono` (its variables) |
-| to run | `kumiki` (forms to values), `kura` (parse once), `touketsu` (freeze to a file), `tanzou` (machine code) |
+| to run | `kumiki` (forms to values), `kura` (parse once), `touketsu` (freeze to a file), `tanzou` (machine code), `kaji` (which functions become machine code, and when that pays) |
 | to choose how close it runs to its own language | `kurai` |
 
 To absorb a language, start at [docs/ABSORB.md](docs/ABSORB.md).

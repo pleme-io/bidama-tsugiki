@@ -6,7 +6,19 @@ mihari (見張り, a lookout): one place that watches many open numbers, a clock
 
 use(
   "tsugiki/yado",
-  %i[BAD_FILE NOT_FOUND ended? held keep numbered open_numbers rested there_now]
+  %i[
+    BAD_FILE
+    NOT_FOUND
+    ended?
+    held
+    keep
+    numbered
+    open_numbers
+    piped
+    rested
+    shut
+    there_now
+  ]
 )
 
 @doc """
@@ -198,12 +210,25 @@ def quieted(fd)
   )
 end
 
+test "a closed number takes its watches with it, so the next file of that number is not watched"
+  eye = lookout
+  ends = piped
+  assert changed(eye, {what: :reads, on: ends[0], how: :add}) == 0
+  assert changed(eye, {what: :reads, on: ends[0], how: :wake}) == 0
+  shut(ends[0])
+  shut(ends[1])
+  again = piped
+  assert again[0] == ends[0]
+  assert changed(eye, {what: :reads, on: again[0], how: :wake}) == NOT_FOUND
+  map(shut, append(again, [eye]))
+end
+
 test "a lookout says which end of a pipe is ready", {
   kind: :integration,
   allow: %i[clock network]
 }
   l = lookout
-  p = tsugiki::yado::piped
+  p = piped
   assert told(l, 8) == []
   assert changed(l, {on: p[0], what: :reads, how: :add}) == 0
   assert ready(l) == []
@@ -214,7 +239,7 @@ test "a lookout says which end of a pipe is ready", {
   assert changed(l, {on: p[0], what: :reads, how: :rest}) == 0
   assert told(l, 8) == []
   assert changed(l, {on: p[0], what: :reads, how: :wake}) == 0
-  tsugiki::yado::shut(p[1])
+  shut(p[1])
   assert told(l, 8)[0].state.over
   assert changed(l, {on: p[0], what: :reads, how: :drop}) == 0
   assert changed(l, {on: p[0], what: :reads, how: :drop}) == NOT_FOUND
@@ -223,7 +248,7 @@ end
 
 test "an edge watch fires once for each new thing, and a once watch only once"
   l = lookout
-  p = tsugiki::yado::piped
+  p = piped
   changed(l, {on: p[0], what: :reads, how: :add, edge: true})
   tsugiki::yado::told_to(p[1], [1])
   assert length(told(l, 8)) == 1

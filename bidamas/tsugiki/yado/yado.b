@@ -950,6 +950,40 @@ def entry(fd)
   end
 end
 
+@doc """
+unwatched: the open files once number `fd` is closed: what a lookout watched there is gone with it, so the next file of that number starts unwatched.
+"""
+def unwatched(files, fd)
+  reduce(
+    fn(m, kv)
+      ws = kv[1][:watched]
+      gone = if ws.nil?
+        []
+      else
+        filter(
+          (w) -> w[1].on == fd and member?(w[1].what, %i[reads writes]),
+          map_entries(ws)
+        )
+      end
+      if gone == []
+        m
+      else
+        assoc(
+          m,
+          kv[0],
+          assoc(
+            kv[1],
+            :watched,
+            reduce((acc, w) -> dissoc(acc, w[0]), ws, gone)
+          )
+        )
+      end
+    end,
+    files,
+    map_entries(files)
+  )
+end
+
 def shut(fd)
   t = cell_get(OPEN)
   h = get(t.held, fd)
@@ -961,7 +995,7 @@ def shut(fd)
     elsif h[:lines] != nil
       counted(h, -1)
     end
-    cell_put(OPEN, {held: dissoc(t.held, fd)})
+    cell_put(OPEN, {held: unwatched(dissoc(t.held, fd), fd)})
     if h[:left] == true and kept_open(h.path) == []
       rm_rf(path_dirname(h.path))
     end

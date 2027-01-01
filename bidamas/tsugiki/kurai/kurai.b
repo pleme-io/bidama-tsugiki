@@ -6,7 +6,7 @@ kurai (位, a position): how close a program runs to its own language. Each axis
 
 use("junjo", [:sort])
 use("moji", [:after_first])
-use("retsu", [:first])
+use("retsu", %i[first rest])
 
 @doc """
 AXES: each axis with blue's default first, then the positions a language may ask for, and the ones that are built.
@@ -95,7 +95,7 @@ def held(axis, want, own)
 end
 
 @doc """
-fitting: the layer files of a folder that fit a run, in order. A file `at/AXIS/POSITION` holds only when that axis is at that position; every other file always holds.
+fitting: the layer files of a folder that fit a run, in order. A file `at/AXIS/POSITION` holds only when that axis is at that position, `at/AXIS/POSITION/AXIS/POSITION` when both are; every other file always holds.
 
     fitting(["l/a.x", "l/at/tasks/turns.x"], "l", {tasks: "processes"}) #=> ["l/a.x"]
 """
@@ -104,17 +104,22 @@ def fitting(files, root, at)
 end
 
 def fits?(parts, at)
-  if parts[0] != "at"
+  parts[0] != "at" or stands?(rest(parts), parts, at)
+end
+
+def stands?(left, parts, at)
+  if left == []
     true
   else
-    axis = find(axes, (a) -> to_s(a) == parts[1])
-    if axis.nil? or length(parts) != 3
+    axis = find(axes, (a) -> to_s(a) == left[0])
+    if axis.nil? or length(left) < 2
       raise(
         :bad_option,
         "a layer under `at` is `at/AXIS/POSITION`, with an axis of #{listed(map(to_s, axes))}, not `#{join(parts, "/")}`"
       )
     end
-    allowed(axis, split(parts[2], ".")[0]) == get(at, axis)
+    stands?(drop(2, left), parts, at) and
+      allowed(axis, split(left[1], ".")[0]) == get(at, axis)
   end
 end
 
@@ -173,6 +178,23 @@ test "a layer of one position holds only there, and a wrong place is refused"
   assert refusal(() -> fitting(["l/at/heap/on.x"], "l", {}))[0] == :bad_option
   assert refusal(() -> fitting(["l/at/memory/heap.x"], "l", {}))[1] ==
     "`memory` is one of `values`, `addressed`, not `heap`"
+end
+
+test "a layer of two positions holds where both are, and a wrong second place is refused"
+  both = "l/at/tasks/turns/memory/addressed.x"
+  at = (tasks, memory) -> fitting([both], "l", {tasks:, memory:})
+  assert at("turns", "addressed") == [both]
+  assert at("turns", "values") == []
+  assert at("coroutines", "addressed") == []
+  assert nth(
+    1,
+    refusal(
+      fn()
+        fitting(["l/at/tasks/turns/memory/heap.x"], "l", {tasks: "processes"})
+      end
+    )
+  ) == "`memory` is one of `values`, `addressed`, not `heap`"
+  assert refusal(() -> fitting(["l/at/tasks"], "l", {}))[0] == :bad_option
 end
 
 test "each axis starts at a built position"

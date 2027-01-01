@@ -184,23 +184,26 @@ def mended(s)
 end
 
 @doc """
-code_text: the text of one code point.
+code_text: the text of one code point; a reserved one is carried byte by byte, as `raw_text` does.
 
     code_text(233) #=> "é"
 """
 def code_text(cp)
   low = (k) -> 128 + bit_and(shift_right(cp, k), 63)
-  bytes_text(
-    if cp < 128
-      [cp]
-    elsif cp < 2048
-      [192 + shift_right(cp, 6), low(0)]
-    elsif cp < 65536
-      [224 + shift_right(cp, 12), low(6), low(0)]
-    else
-      [240 + shift_right(cp, 18), low(12), low(6), low(0)]
-    end
-  )
+  bytes = if cp < 128
+    [cp]
+  elsif cp < 2048
+    [192 + shift_right(cp, 6), low(0)]
+  elsif cp < 65536
+    [224 + shift_right(cp, 12), low(6), low(0)]
+  else
+    [240 + shift_right(cp, 18), low(12), low(6), low(0)]
+  end
+  if cp >= 1_111_808 and cp < 1_112_064
+    raw_text(bytes)
+  else
+    bytes_text(bytes)
+  end
 end
 
 test "a mended text has one mark for each broken character"
@@ -251,4 +254,9 @@ end
 
 test "carried"
   assert carried(false).nil?
+end
+
+test "a reserved character made from its code point is itself, not a byte"
+  assert carrying(() -> raw_bytes(code_text(1_111_980))) == [244, 143, 158, 172]
+  assert code_text(1_111_980) == bytes_text([244, 143, 158, 172])
 end

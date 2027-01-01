@@ -607,6 +607,52 @@ def lent_items(mem, held)
 end
 
 @doc """
+lent_side_by_side: the address of several cells of a guest that lie one word after the other, as the fields of one record do: the first cell's address tells where all of them are. A field that is a number and no cell is written there once. A record whose first cell has an address keeps it.
+"""
+def lent_side_by_side(mem, cells)
+  known = find(cell_get(mem).lent, (p) -> same_cell?(p[0], cells[0]))
+  if known != nil
+    known[1]
+  else
+    at = given(mem, 8 * length(cells))
+    now = cell_get(mem)
+    w = floor(at / 8)
+    held = filter((i) -> cell?(cells[i]), range(length(cells)))
+    cell_put(
+      mem,
+      merged(
+        now,
+        {
+          words: reduce(
+            (words, i) -> assoc(words, w + i, {lent: cells[i]}),
+            now.words,
+            held
+          ),
+          lent: append(now.lent, map((i) -> [cells[i], at + 8 * i], held))
+        }
+      )
+    )
+    map(
+      (i) -> poke(mem, at + 8 * i, 8, cells[i]),
+      filter((i) -> not cell?(cells[i]), range(length(cells)))
+    )
+    at
+  end
+end
+
+test "cells lent side by side lie one word after the other, and each is known by its own address"
+  mem = fresh([])
+  cells = append(map(cell, [1, 2, 3]), [4])
+  at = lent_side_by_side(mem, cells)
+  poke(mem, at + 8, 8, 20)
+  assert cell_get(cells[1]) == 20
+  assert peeked(mem, at + 16, 1) == [3]
+  assert peek(mem, at + 24, 8) == 4
+  assert lent(mem, cells[2]) == at + 16
+  assert lent_side_by_side(mem, cells) == at
+end
+
+@doc """
 lent_at: the guest's own cell an address was given for, or nil.
 """
 def lent_at(mem, addr)

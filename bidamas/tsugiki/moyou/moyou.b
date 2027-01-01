@@ -392,3 +392,16 @@ test "a group that held nothing takes the other way"
   assert begun(not_ahead(run_of([97]), 1), [97], 0) == [0, {}]
   assert begun(either_part([]), [97], 0).nil?
 end
+
+test "one character, no parts at all, and a whole that stops short"
+  one = one_of((c) -> c == 97)
+  assert begun(one, [97], 0) == [1, {}]
+  assert begun(one, [98], 0).nil?
+  assert begun(one, [], 0).nil?
+  assert begun(every_part([]), [97], 0) == [0, {}]
+  assert begun(every_part([one]), [97], 0) == [1, {}]
+  assert begun_whole(one, [97, 98], 0, 2).nil?
+  assert begun(ahead(many_of((c) -> c == 97, 1, nil, :most), 1), [97, 98], 1) ==
+    [1, {}]
+  assert begun(ahead(one_of((c) -> c == 98), 1), [97, 98], 1).nil?
+end

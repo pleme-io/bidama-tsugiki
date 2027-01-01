@@ -816,3 +816,45 @@ test "a cell has one address, and both ways see a write"
   assert peek(mem, at, 8) == 4
   assert cell_get(y) == 3
 end
+
+test "a number is a word, a truth is one or nothing, and the rest is refused"
+  assert map(number, [true, false, 7]) == [1, 0, 7]
+  assert (number("x") rescue :trap) == :trap
+end
+
+test "a wide block is blanked where it was written, and bytes are in order past one stretch"
+  mem = fresh([])
+  n = WIDE + 64
+  a = given(mem, n)
+  b = given(mem, n)
+  poke(mem, a + 8, 8, 5)
+  assert order(mem, a, b, 64) > 0
+  blank(mem, a, n)
+  assert peek(mem, a + 8, 8) == 0
+  assert order(mem, a, b, STRETCH + 8) == 0
+  poke(mem, b + STRETCH, 1, 3)
+  assert order(mem, a, b, STRETCH + 8) < 0
+  freed(mem, b)
+  freed(mem, a)
+  assert cell_get(mem).live == 0
+end
+
+test "two small blocks of one page go one at a time"
+  mem = fresh([])
+  a = given(mem, 16)
+  b = given(mem, 16)
+  freed(mem, a)
+  assert peek(mem, b, 8) == 0
+  freed(mem, b)
+  assert freed(mem, 0).nil?
+  assert (freed(mem, b) rescue :trap) == :trap
+end
+
+test "a place that is shut tells how"
+  mem = fresh([])
+  a = given(mem, 32)
+  assert how_at(cell_get(mem), a) == :open
+  protect(mem, a, 16, :none)
+  assert how_at(cell_get(mem), a + 8) == :none
+  assert how_at(cell_get(mem), a + 16) == :open
+end

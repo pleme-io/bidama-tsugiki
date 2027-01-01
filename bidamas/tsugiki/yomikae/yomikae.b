@@ -603,3 +603,29 @@ test "why a piece is no text, and how long it is"
   assert one([0, 17, 0, 0], 4)[1] == "code point not in range(0x110000)"
   assert one([0, 0, 216, 0], 4)[0] == 4
 end
+
+test "the mark at the start names the order of the bytes, and is no character"
+  text = "aé😀"
+  by = (c) -> encoded(text, c, fault)
+  assert decoded(append([254, 255], by("utf-16-be")), "utf-16", fault) == text
+  assert decoded(append([255, 254], by("utf-16-le")), "utf-16", fault) == text
+  assert decoded(by("utf-16-le"), "utf-16", fault) == text
+  assert decoded(append([0, 0, 254, 255], by("utf-32-be")), "utf-32", fault) ==
+    text
+  assert decoded([97], "utf-16", misread_by(:skip, fault)) == ""
+end
+
+test "a half is given back only where a half stands"
+  assert half_read({all: [237, 160], from: 0, coding: "utf-8"}).nil?
+  assert half_read({all: [97, 98, 99], from: 0, coding: "utf-8"}).nil?
+  assert half_read({all: [237, 160, 128], from: 0, coding: "utf-8"})[1] == 3
+  assert half_read({all: [0, 97], from: 0, coding: "utf-16-be"}).nil?
+  assert half_read({all: [0, 0, 216, 0], from: 0, coding: "utf-32-be"})[1] == 4
+end
+
+test "a run of held bytes ends at the first that does not belong"
+  assert held_run([225, 128, 128], 0, 1, 3, 225) == 3
+  assert held_run([225, 128], 0, 1, 3, 225) == 2
+  assert held_run([224, 128, 128], 0, 1, 3, 224) == 1
+  assert held_run([225, 128, 97], 0, 1, 3, 225) == 2
+end

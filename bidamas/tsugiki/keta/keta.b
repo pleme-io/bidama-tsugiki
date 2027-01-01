@@ -883,3 +883,54 @@ test "a number is short or long, and nothing else is one"
   assert not long?(1)
   assert long?({sign: 1, columns: [1]})
 end
+
+test "short numbers answer as Ints, and the order holds on every pair of signs"
+  far = up(1, 70)
+  below = opposite(far)
+  assert map(
+    (p) -> compared(p[0], p[1]),
+    [
+      [1, 2],
+      [2, 1],
+      [2, 2],
+      [below, 1],
+      [1, below],
+      [below, opposite(up(1, 71))],
+      [far, far]
+    ]
+  ) == [-1, 1, 0, -1, 1, 1, 0]
+  assert minus(7, 9) == -2
+  assert minus(far, far) == 0
+  assert [plus(2, 3), times(2, 3)] == [5, 6]
+  assert joined(bit_xor, 6, 3) == 5
+  assert [bits(0), bits(far)] == [0, 71]
+  assert [up(0, 90), down(-5, 1)] == [0, -3]
+  assert [size(-4), size(4)] == [4, 4]
+end
+
+test "a power takes the odd turns as well as the even ones"
+  assert map((n) -> raised_to(3, n), range(6)) == [1, 3, 9, 27, 81, 243]
+end
+
+test "a short number is written in any base, and a Float is near it"
+  assert [text_of(0, 16), text_of(-255, 16), text_of(-12, 10)] == %w[0 -ff -12]
+  assert near(3) == 3.0
+  assert near(up(1, 70)) == 1.1805916207174113e21
+  assert near(plus(up(1, 70), 1)) == 1.1805916207174113e21
+  assert near(minus(raised_to(2, 1024), 1)).nil?
+end
+
+test "a guess one too high is taken back"
+  a = plus(up(1, 89), 0)
+  b = plus(up(1, 59), 1)
+  cut = shared(a, b)
+  assert plus(times(cut[0], b), cut[1]) == a
+  c = minus(up(1, 120), 1)
+  d = minus(up(1, 60), 1)
+  assert shared(c, d) == [plus(up(1, 60), 1), 0]
+  e = made(false, [0, 0, 0, 536_870_912])
+  f = made(false, [1, 0, 536_870_912])
+  both = shared(e, f)
+  assert plus(times(both[0], f), both[1]) == e
+  assert compared(both[1], f) < 0
+end

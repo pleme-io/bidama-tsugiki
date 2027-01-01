@@ -1314,6 +1314,35 @@ end
 PROGRAMS: one-parameter functions a forged program must answer as the slow way does: the body, the kind of `n`, the kind answered, the argument and the answer; no answer is a trap.
 """
 PROGRAMS = [
+  ["(rt-add-in 0 9000000000 n 1)", :int, :int, 9_000_000_000, nil],
+  [
+    "(rt-add-in -9223372036854775808 9223372036854775807 n 1)",
+    :int,
+    :int,
+    4,
+    [5]
+  ],
+  ["(rt-div-in -128 127 n 2)", :int, :int, 100, [50]],
+  ["(rt-sub-u64 (rt-fit 64 false n) 1)", :int, :int, 3, [2]],
+  ["(rt-fit 8 false n)", :int, :int, 511, [255]],
+  ["(rt-shr 64 false n 0)", :int, :int, 9, [9]],
+  ["(rt-narrowed \"f64\" n)", :float, :float, 2.5, [2.5]],
+  ["(rt-number-word \"u64\" \"to_f64\" n (list))", :int, :float, 7, [7.0]],
+  ["(rt-number-word \"u8\" \"to_u32\" n (list))", :int, :int, 7, [7]],
+  ["(rt-number-word \"u8\" \"to_i16\" n (list))", :int, :int, 7, [7]],
+  ["(rt-number-word \"i8\" \"to_i64\" n (list))", :int, :int, -7, [-7]],
+  ["(rt-stop-of 0 n true)", :int, :int, 4, [5]],
+  ["(if true n 1)", :int, :int, 6, [6]],
+  ["(if false n 1)", :int, :int, 6, [1]],
+  ["(if (not (< n 3)) 1 2)", :int, :int, 2, [2]],
+  ["(if (if (< n 3) (< 0 n) false) 1 2)", :int, :int, 2, [1]],
+  ["(if (if (< n 3) false (< n 9)) 1 2)", :int, :int, 5, [1]],
+  ["(if (if (< n 3) (< 0 n) (< n 9)) 1 2)", :int, :int, 9, [2]],
+  ["(if (begin (+ n 1) (< n 3)) 1 2)", :int, :int, 2, [1]],
+  ["(if (equal? n 1.5) 1 2)", :float, :int, 1.5, [1]],
+  ["(begin (if (< n 3) (begin)) n)", :int, :int, 2, [2]],
+  ["(bit_not n)", :int, :int, 0, [-1]],
+  ["(let ((b true)) (if b n 0))", :int, :int, 8, [8]],
   ["(+ n 1)", :int, :int, 41, [42]],
   ["(+ n 1)", :int, :int, 9_223_372_036_854_775_807, nil],
   ["(wrapping_mul (bit_xor n 255) 1099511628211)", :int, :int, 255, [0]],
@@ -1432,6 +1461,31 @@ test "what is not on numbers is refused by name"
   assert why("(let ((a 1)) (let ((a 2)) a))") == :unforged
   assert why("(f n n)") == :unforged
   assert why("(< n 1)") == :unforged
+end
+
+test "each word that is asked for the wrong kind is refused"
+  map(
+    (body) -> assert [body, why(body)] == [body, :unforged],
+    [
+      "missing",
+      "(rt-nowhere n)",
+      "(rt-number-word \"i64\" \"to_u8\" n (list))",
+      "(rt-number-word \"i64\" \"near\" n (list))",
+      "(rt-number-word \"u8\" \"to_f64\" 1.0 (list))",
+      "(rt-stop-of 0 1.0 false)",
+      "(rt-div-float n 1.0)",
+      "(rt-minus-float (< n 1))",
+      "(rt-shl 32 false n 40)",
+      "(to_float 1.0)",
+      "(let ((a 1)) (begin (set! a 1.0) a))",
+      "(let ((a (begin))) n)",
+      "(if (< n 1.0) 1 2)",
+      "(if (< n 1) 1 2.0)",
+      "(if n 1 (rt-nowhere))",
+      "\"text\"",
+      "((g) n)"
+    ]
+  )
 end
 
 test "a choice between a fast and a safe way is the one safe operation"

@@ -1,6 +1,6 @@
 # Absorb the next language
 
-Up: [README](../README.md) · Doctrine: [`theory/TSUGIKI.md`](https://github.com/pleme-io/theory/blob/main/TSUGIKI.md) · Worked examples: [`bidama-yuketsu`](https://github.com/pleme-io/bidama-yuketsu) (Blood), [`bidama-hebi`](https://github.com/pleme-io/bidama-hebi) (Python)
+Up: [README](../README.md) · Doctrine: [`theory/TSUGIKI.md`](https://github.com/pleme-io/theory/blob/main/TSUGIKI.md) · Worked examples: [`bidama-yuketsu`](https://github.com/pleme-io/bidama-yuketsu) (Blood), [`bidama-hebi`](https://github.com/pleme-io/bidama-hebi) (Python), [`bidama-goban`](https://github.com/pleme-io/bidama-goban) (Go)
 
 ```mermaid
 flowchart LR
@@ -16,17 +16,39 @@ flowchart LR
 
 | Part | Who has it | Where |
 |---|---|---|
+| A place in the tokens, refusals, blocks by indentation | ✅ shared | `shiori`, `dansa` |
 | Return, break, failure, trap, cleanups | ✅ shared | `nagare` |
 | A body that stops and goes on, threads that take turns | ✅ shared | `tomarigi`, `koutai` |
+| A lowered program cut where it may wait; the way a fault came | ✅ shared | `ikitsugi`, `atosaki` |
 | Numbers: fixed widths, any size, a Float in digits | ✅ shared | `haba`, `keta`, `shousuu` |
 | Text: stray bytes, every encoding, half characters | ✅ shared | `namamoji`, `yomikae` |
 | Tables in order, classes, patterns, memory | ✅ shared | `sekijun`, `yobisaki`, `moyou`, `kiokuiki` |
-| A parse kept under the hash of its text | ✅ shared | `kura` |
+| A parse kept under the hash of its text; a form made into a value | ✅ shared | `kura`, `kumiki` |
+| How close it runs to its own language, one position per axis | ✅ shared | `kurai` |
+| Machine code, and which functions earn it | ✅ shared | `tanzou`, `kaji` |
 | A lowered program written as a blue program | ✅ shared | `touketsu` |
-| Files, streams, sockets, clock, other programs | ✅ shared | `yado`, `haken`, `mochimono` |
+| Files, streams, sockets, clock, other programs, itself started again | ✅ shared | `yado`, `haken`, `mochimono` |
+| The mode, times and links of a file | ✅ shared | `nifuda` |
 | Which open files, sockets and clocks are ready | ✅ shared | `mihari` |
 | Tokens, grammar, names to files, tree to forms | ❌ you write it | `yuketsu/yomu`, `kumu`, `hon`, `utsusu` |
-| Words of its standard types | ❌ you write it | `yuketsu/miyaku`, `hebi/kotoba` |
+| Words of its standard types | ❌ you write it | `yuketsu/miyaku`, `hebi/kotoba`, `goban/mono` |
+
+`spec/check.b` is red when a shared part is missing from this table: a part nobody can
+find is written a second time.
+
+## Give each construct one home
+
+Take the first row that fits, and only one. The reason is in
+[`theory/TSUGIKI.md`](https://github.com/pleme-io/theory/blob/main/TSUGIKI.md#the-map-one-construct-one-home).
+
+| # | The construct | Its home |
+|---|---|---|
+| 1 | means what one of blue's forms means | that form, written by the lowering |
+| 2 | needs a behaviour that a shared part has | that part |
+| 3 | needs a behaviour that you can name a second guest for | a new part in `tsugiki`, tested alone first |
+| 4 | is this guest's alone | the guest's own words |
+| 5 | is a library function near the machine | a layer, by name, in the guest's language |
+| 6 | has no home yet | `:guest_missing`, with its name |
 
 ## The order that worked
 

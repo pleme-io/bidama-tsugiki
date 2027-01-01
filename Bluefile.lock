@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:f9cf1f97227e1a1fa32778ade39a901c08b19b7a470417b0e77812fdfd673595",
+  "bluefile_b3": "b3:5b3e2a774ed52c917cd93392669eea2d6a78eecfa5865990deeaeabdda9d27ea",
   "manifest": {
     "schema": 1,
     "name": "bidama-tsugiki",
@@ -30,6 +30,7 @@
         "file": "spec/check.b",
         "inputs": [
           "bidamas",
+          "docs",
           "spec"
         ],
         "stage": "push"

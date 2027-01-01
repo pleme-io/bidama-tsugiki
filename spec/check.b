@@ -6,7 +6,8 @@ The spec held against the code, both ways: `blue run spec/check.b` says where th
 
 use("genba", %i[checkout drift status tests_under])
 use("junjo", [:sort])
-use("retsu", [:flat_map])
+use("moji", [:before_first])
+use("retsu", %i[first flat_map last])
 use("shiyou", %i[owed promises])
 use("tsukiawase", [:verdict])
 
@@ -16,10 +17,49 @@ found: Every place the spec and the code part, as sentences.
     found #=> []
 """
 def found()
-  append(drift(promises, owed, tests_under(checkout)), tied(shared))
+  append(
+    drift(promises, owed, tests_under(checkout)),
+    tied(shared),
+    unmapped(parts, read_file("#{checkout}/docs/ABSORB.md"))
+  )
 end
 
-GUEST_WORDS = ["\"yuketsu/", "\"yuketsu\"", ":blood_", "\"hebi/", ":python_"]
+GUEST_WORDS = [
+  "\"yuketsu/",
+  "\"yuketsu\"",
+  ":blood_",
+  "\"hebi/",
+  "\"hebi\"",
+  ":python_",
+  "\"goban/",
+  "\"goban\"",
+  ":go_"
+]
+
+@doc """
+parts: The name of every shared part, one folder each.
+"""
+def parts()
+  map(
+    first,
+    filter(
+      (n) -> n[0] != "tsugiki" and ends_with?(n[1], "/#{n[0]}/#{n[0]}.b"),
+      map((f) -> [before_first(last(split(f[0], "/")), "."), f[0]], shared)
+    )
+  )
+end
+
+@doc """
+unmapped: The shared parts the map for the next guest leaves out, as sentences: a part nobody can find is written a second time.
+
+    unmapped(%w[a b], "| x | `a` |") #=> ["`b` is shared, and docs/ABSORB.md does not say what it is for"]
+"""
+def unmapped(names, map_text)
+  map(
+    (n) -> "`#{n}` is shared, and docs/ABSORB.md does not say what it is for",
+    filter((n) -> text_index(map_text, "`#{n}`", 0) < 0, names)
+  )
+end
 
 @doc """
 shared: Every file of the parts all guest languages use, as path and text.
@@ -55,6 +95,12 @@ test "the shared parts are read, and none of them knows a guest"
   assert length(shared) >= 18
   assert tied(shared) == []
   assert length(tied([["a.b", "use(\"yuketsu/yomu\")"]])) == 1
+end
+
+test "every shared part is on the map the next guest reads"
+  assert length(parts) >= 27
+  assert unmapped(parts, read_file("#{checkout}/docs/ABSORB.md")) == []
+  assert length(unmapped(["nobody"], "`somebody`")) == 1
 end
 
 test "the spec and the code agree"

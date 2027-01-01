@@ -27,7 +27,7 @@ MADE = cell(COPIES)
 NO_CHILD = 3
 
 @doc """
-AGAIN: the words that led this blue to the guest program it runs, for a guest program that starts itself: `[package, words]`. Nil until the command that runs the guest says them.
+AGAIN: the words that led this blue to the guest program it runs, for a guest program that starts itself: `{keep:, package:, words:}`, as `itself` takes them. Nil until the command that runs the guest says them.
 """
 AGAIN = cell(nil)
 

@@ -16,7 +16,7 @@ AXES: each axis with blue's default first, then the positions a language may ask
 AXES = {
   numbers: {all: %w[vm native], built: %w[vm native]},
   memory: {all: %w[values addressed], built: %w[values addressed]},
-  tasks: {all: %w[turns coroutines processes], built: ["turns"]},
+  tasks: {all: %w[turns coroutines processes], built: %w[turns coroutines]},
   text: {all: %w[utf8 bytes], built: %w[utf8 bytes]}
 }
 

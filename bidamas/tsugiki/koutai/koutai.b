@@ -69,6 +69,20 @@ def stopping(t, f)
   cell_put(t.stops, f)
 end
 
+@doc """
+stops_anywhere: every thread that `carried` starts stops where it waits, at any depth of calls. Inside a function that one of blue's own words called, where none can stop, the wait holds the stack.
+"""
+def stops_anywhere(t)
+  stopping(t, gone_aside)
+end
+
+def gone_aside(w)
+  coroutine_yield([:gave, w])
+  true
+rescue e
+  false
+end
+
 def set_aside(t, w)
   stops = cell_get(t.stops)
   not cell_get(t.now).nil? and stops(w)
@@ -102,6 +116,14 @@ def started(t, id, go)
   b = {id:, go:, wait: cell(nil), kept: cell(nil)}
   cell_put(t.bodies, append(cell_get(t.bodies), [b]))
   b
+end
+
+@doc """
+carried: a thread whose body is a plain function, kept on a stack of its own, so that it can stop in the middle when `stops_anywhere` holds.
+"""
+def carried(t, id, f)
+  c = coroutine(() -> [:ended, f()])
+  started(t, id, (_signal) -> coroutine_resume(c, nil))
 end
 
 @doc """
@@ -570,6 +592,50 @@ test "what a wait asks runs while nobody else may"
     () -> come?(k.t, waiting(() -> raise(:oops, "x"), nil, false))
   ) == :oops
   assert not asked?(k.t)
+end
+
+test "two threads on stacks of their own wait for each other in turn, at any depth"
+  k = ticking
+  stops_anywhere(k.t)
+  said = cell([])
+  ball = cell(0)
+  say = (x) -> cell_put(said, append(cell_get(said), [x]))
+  play = fn(name, mine, left)
+    carried(k.t, mine, () -> played(k.t, ball, say, {name:, mine:, left:}))
+  end
+  play(:ping, 2, 3)
+  play(:pong, 3, 3)
+  assert held_up(k.t, waiting(() -> alone?(k.t), nil, false))
+  assert cell_get(said) == %i[ping pong ping pong ping pong]
+  assert cell_get(k.at) == 6
+end
+
+def played(t, ball, say, who)
+  if who.left > 0
+    held_up(t, waiting(() -> cell_get(ball) % 2 == who.mine % 2, nil, false))
+    say(who.name)
+    cell_put(ball, cell_get(ball) + 1)
+    held_up(t, waiting(() -> false, cell_get(ball), false))
+    1 + played(t, ball, say, {**who, left: who.left - 1})
+  else
+    0
+  end
+end
+
+test "what a thread on a stack of its own raises comes out of its turn"
+  k = ticking
+  stops_anywhere(k.t)
+  carried(
+    k.t,
+    2,
+    fn()
+      give_way(k.t)
+      raise(:oops, "x")
+    end
+  )
+  assert turn(k.t)
+  assert raised(() -> turn(k.t)) == :oops
+  assert alone?(k.t)
 end
 
 test "a thread that can stop where it waits gives the stack back"

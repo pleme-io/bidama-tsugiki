@@ -179,7 +179,10 @@ def refused_ways(path, can)
     0,
     wired(
       fn()
-        if file_status(path).kind == :file
+        kind = file_status(path).kind
+        if kind == :dir
+          ls(path)
+        elsif kind == :file
           if member?("reads", can)
             read_bytes(path, 0, 0)
           end
@@ -1132,7 +1135,7 @@ end
 def gone(path)
   if not path_exists(path)
     absent(path)
-  elsif file_status(path, false).kind == :dir and length(ls(path)) > 0
+  elsif file_status(path, false).kind == :dir and names_in(path)[1] != []
     NOT_EMPTY
   else
     nth(
@@ -1153,8 +1156,7 @@ def folder_made(path)
   elsif not is_dir?(folder(path))
     absent(path)
   else
-    mkdir(path)
-    0
+    wired(() -> mkdir(path))[0]
   end
 end
 
@@ -1162,8 +1164,7 @@ def folders_made(path)
   if path_exists(path) and not is_dir?(path)
     EXISTS
   else
-    mkdir_p(path)
-    0
+    wired(() -> mkdir_p(path))[0]
   end
 end
 
@@ -1190,7 +1191,8 @@ def names_in(path)
   elsif not is_dir?(path)
     [NOT_DIR, []]
   else
-    [0, map(path_basename, ls(path))]
+    r = wired(() -> map(path_basename, ls(path)))
+    [r[0], r[1] or []]
   end
 end
 
@@ -1719,6 +1721,21 @@ test "a file that is open goes on when its name is gone, moves with a new name, 
   assert opened("#{dir}/c", ["writes"])[0] == DENIED
   shut(c)
   assert gone("#{dir}/c") == 0
+end
+
+test "a folder shut to everybody says so and ends nothing", {
+  kind: :integration,
+  allow: %i[entropy filesystem process]
+}
+  dir = temp_dir("yado")
+  assert folder_made("#{dir}/a") == 0
+  mode_put("#{dir}/a", 0)
+  assert names_in("#{dir}/a") == [DENIED, []]
+  assert opened("#{dir}/a", ["reads"])[0] == DENIED
+  assert folder_made("#{dir}/a/b") == DENIED
+  assert folders_made("#{dir}/a/b/c") == DENIED
+  mode_put("#{dir}/a", 493)
+  assert gone("#{dir}/a") == 0
 end
 
 test "bytes that are no text reach the program's own errors", {

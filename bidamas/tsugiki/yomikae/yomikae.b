@@ -10,7 +10,7 @@ use("kazu", [:max])
 use("moji", [:repeated])
 use("retsu", %i[find_first flat_map])
 use("tsugiki/keta", [:text_of])
-use("tsugiki/namamoji", %i[broken_at code_text length_at])
+use("tsugiki/namamoji", %i[broken_at code_text held_run])
 
 HALVES = 1_048_576
 
@@ -293,7 +293,7 @@ def broken_utf8(bs, i)
     if lead < 194 or lead > 244
       [at, 1, "invalid start byte"]
     else
-      size = held_run(bs, at, 1, length_at(lead), lead)
+      size = held_run(bs, at)
       [
         at,
         size,
@@ -303,30 +303,6 @@ def broken_utf8(bs, i)
           "invalid continuation byte"
         end
       ]
-    end
-  end
-end
-
-FIRST = {
-  224 => [160, 191],
-  237 => [128, 159],
-  240 => [144, 191],
-  244 => [128, 143]
-}
-
-def held_run(bs, at, k, need, lead)
-  if k == need or at + k >= length(bs)
-    k
-  else
-    [low, high] = if k == 1
-      get(FIRST, lead) or [128, 191]
-    else
-      [128, 191]
-    end
-    if bs[at + k] >= low and bs[at + k] <= high
-      held_run(bs, at, k + 1, need, lead)
-    else
-      k
     end
   end
 end
@@ -621,11 +597,4 @@ test "a half is given back only where a half stands"
   assert half_read({all: [237, 160, 128], from: 0, coding: "utf-8"})[1] == 3
   assert half_read({all: [0, 97], from: 0, coding: "utf-16-be"}).nil?
   assert half_read({all: [0, 0, 216, 0], from: 0, coding: "utf-32-be"})[1] == 4
-end
-
-test "a run of held bytes ends at the first that does not belong"
-  assert held_run([225, 128, 128], 0, 1, 3, 225) == 3
-  assert held_run([225, 128], 0, 1, 3, 225) == 2
-  assert held_run([224, 128, 128], 0, 1, 3, 224) == 1
-  assert held_run([225, 128, 97], 0, 1, 3, 225) == 2
 end

@@ -206,6 +206,80 @@ def code_text(cp)
   end
 end
 
+FIRST = {
+  224 => [160, 191],
+  237 => [128, 159],
+  240 => [144, 191],
+  244 => [128, 143]
+}
+
+def run_from(bs, at, k, need, lead)
+  if k == need or at + k >= length(bs)
+    k
+  else
+    [low, high] = if k == 1
+      get(FIRST, lead) or [128, 191]
+    else
+      [128, 191]
+    end
+    if bs[at + k] >= low and bs[at + k] <= high
+      run_from(bs, at, k + 1, need, lead)
+    else
+      k
+    end
+  end
+end
+
+@doc """
+held_run: how many bytes from a place on could be the start of one UTF-8 character: the lead and the bytes after it that may follow.
+
+    held_run([226, 130, 98], 0) #=> 2
+"""
+def held_run(bs, at)
+  lead = bs[at]
+  if lead < 194 or lead > 244
+    0
+  else
+    run_from(bs, at, 1, length_at(lead), lead)
+  end
+end
+
+@doc """
+stray_at: the first byte that may not stand where it is, or where the bytes end too early; nil when they are all text.
+
+    stray_at([97, 226, 130], 0) #=> 3
+"""
+def stray_at(bs, i)
+  at = broken_at(bs, i)
+  if at != nil
+    at + held_run(bs, at)
+  end
+end
+
+test "a run of held bytes ends at the first that does not belong"
+  assert held_run([225, 128, 128], 0) == 3
+  assert held_run([225, 128], 0) == 2
+  assert held_run([224, 128, 128], 0) == 1
+  assert held_run([225, 128, 97], 0) == 2
+end
+
+test "the byte that breaks a text is named, behind the ones that could still start a character"
+  assert map(
+    (bs) -> stray_at(bs, 0),
+    [
+      [97],
+      [128],
+      [192, 175],
+      [97, 224, 128, 175],
+      [237, 160, 128],
+      [244, 144, 128, 128],
+      [195],
+      [240, 159, 152],
+      [226, 130, 98]
+    ]
+  ) == [nil, 0, 0, 2, 1, 1, 1, 3, 2]
+end
+
 test "a mended text has one mark for each broken character"
   assert mended_from([97, 226, 130, 98], 0, []) == "a#{MARK}b"
   assert mended_from([128, 128], 0, []) == "#{MARK}#{MARK}"

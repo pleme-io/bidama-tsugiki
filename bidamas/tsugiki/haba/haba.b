@@ -6,7 +6,6 @@ haba: numbers of a fixed width. An unsigned 64-bit number is held as the Int wit
 
 use("kazu", [:abs])
 
-use("seikika", %i[bits_float float_bits])
 use("tsugiki/nagare", %i[missing trap])
 
 MASK = 4_294_967_295
@@ -636,15 +635,7 @@ bits_of: the 64 bits of a double, infinities and not-a-number included.
     bits_of(1.0) #=> 4607182418800017408
 """
 def bits_of(x)
-  if x != x
-    9_221_120_237_041_090_560
-  elsif x == INFINITE
-    9_218_868_437_227_405_312
-  elsif x == -INFINITE
-    -4_503_599_627_370_496
-  else
-    float_bits(x)
-  end
+  float_to_bits(to_float(x))
 end
 
 @doc """
@@ -653,18 +644,54 @@ of_bits: the double 64 bits spell.
     of_bits(4607182418800017408) #=> 1.0
 """
 def of_bits(n)
-  if bit_and(n, 9_218_868_437_227_405_312) != 9_218_868_437_227_405_312
-    bits_float(n)
-  elsif bit_and(n, 4_503_599_627_370_495) != 0
-    INFINITE - INFINITE
-  elsif n < 0
-    -INFINITE
-  else
-    INFINITE
-  end
+  float_from_bits(n)
 end
 
 SMALL = {"f32" => [23, 8, 127], "f16" => [10, 5, 15]}
+
+@doc """
+small_bits: the bits an `f32` or `f16` keeps a number in, sign and not-a-number included.
+
+    small_bits("f32", 1.0) #=> 1065353216
+"""
+def small_bits(t, x)
+  spec = get(SMALL, t)
+  b = bits_of(x)
+  e = bit_and(shift_right_logical(b, 52), 2047)
+  m = shift_right_logical(bit_and(b, 4_503_599_627_370_495), 52 - spec[0])
+  sign = shift_left(shift_right_logical(b, 63), spec[0] + spec[1])
+  top = shift_left(shift_left(1, spec[1]) - 1, spec[0])
+  rest_of = if e == 2047 and x != x and m == 0
+    bit_or(top, shift_left(1, spec[0] - 1))
+  elsif e == 2047
+    bit_or(top, m)
+  elsif abs(x) < two_to(1 - spec[2])
+    to_int(abs(x) * two_to(spec[2] - 1 + spec[0]))
+  else
+    bit_or(shift_left(e - 1023 + spec[2], spec[0]), m)
+  end
+  bit_or(sign, rest_of)
+end
+
+@doc """
+of_small_bits: the number an `f32` or `f16` with these bits holds.
+
+    of_small_bits("f32", 1065353216) #=> 1.0
+"""
+def of_small_bits(t, n)
+  spec = get(SMALL, t)
+  sign = shift_left(shift_right_logical(n, spec[0] + spec[1]), 63)
+  e = bit_and(shift_right_logical(n, spec[0]), shift_left(1, spec[1]) - 1)
+  m = bit_and(n, shift_left(1, spec[0]) - 1)
+  wide = if e == shift_left(1, spec[1]) - 1
+    bit_or(shift_left(2047, 52), shift_left(m, 52 - spec[0]))
+  elsif e == 0
+    bits_of(to_float(m) / two_to(spec[2] - 1 + spec[0]))
+  else
+    bit_or(shift_left(e - spec[2] + 1023, 52), shift_left(m, 52 - spec[0]))
+  end
+  of_bits(bit_or(sign, wide))
+end
 
 @doc """
 narrowed: a double rounded to the nearest `f32` or `f16`, ties to even, as storing it there does.
@@ -781,6 +808,29 @@ def digits_in(base, cs)
     0,
     cs
   )
+end
+
+test "the bits of a small float come back, its edges and both zeros included"
+  there = (t, n) -> small_bits(t, of_small_bits(t, n))
+  halves = [0, 1, 1023, 1024, 15360, 31743, 31744, 32768, 32769, 64512]
+  assert map((n) -> there("f16", n), halves) == halves
+  nans = [31745, 32256, 65024, 65535]
+  assert map((n) -> there("f16", n), nans) == nans
+  singles = [
+    0,
+    1,
+    8_388_607,
+    8_388_608,
+    1_065_353_216,
+    2_139_095_039,
+    2_139_095_040,
+    2_147_483_648,
+    4_286_578_688
+  ]
+  assert map((n) -> there("f32", n), singles) == singles
+  assert of_small_bits("f16", 31745) != of_small_bits("f16", 31745)
+  assert bit_and(small_bits("f16", INFINITE - INFINITE), 32767) > 31744
+  assert small_bits("f32", 0.5) == 1_056_964_608
 end
 
 test "unsigned words hold past the signed range"

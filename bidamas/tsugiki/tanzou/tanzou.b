@@ -832,7 +832,9 @@ value: the code that leaves a form's value in rax, and the value's kind.
 def value(c, env, whole)
   f = exact(whole)
   h = head_of(f)
-  if atom?(f)
+  if f == []
+    [[], :nil]
+  elsif atom?(f)
     fetched(env, f, "rax")
   elsif h == "let" or h == "let*"
     bound(c, env, f[1], (e) -> sequence(c, e, drop(2, f)))
@@ -949,6 +951,8 @@ def guest_word(c, env, h, xs)
       xs[3],
       xs[0]
     )
+  elsif h == "rt-minus-float"
+    negated(value(c, env, xs[0]))
   elsif h == "rt-float-div" or h == "rt-div-float"
     o = operands(c, env, xs[0], xs[1])
     if o.a != :float or o.b != :float
@@ -1337,6 +1341,14 @@ PROGRAMS = [
   ["(/ (- n (mod n 7)) 7)", :int, :int, 100, [14]],
   ["(/ n 7)", :int, :int, 100, nil],
   ["(mod n 7)", :int, :int, -1, nil],
+  ["(rt-minus-float n)", :float, :float, 0.5, [-0.5]],
+  [
+    "(let* ((s false)) (begin () (set! s (< n 3)) (if s n 9)))",
+    :int,
+    :int,
+    2,
+    [2]
+  ],
   ["(rt-div n 7)", :int, :int, -100, [-14]],
   ["(rt-rem n 7)", :int, :int, -100, [-2]],
   ["(rt-div 7 n)", :int, :int, 0, nil],

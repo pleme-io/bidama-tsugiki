@@ -21,6 +21,7 @@ flowchart LR
 | A body that stops and goes on, threads that take turns | ✅ shared | `tomarigi`, `koutai` |
 | A lowered program cut where it may wait; the way a fault came | ✅ shared | `ikitsugi`, `atosaki` |
 | Numbers: fixed widths, any size, a Float in digits | ✅ shared | `haba`, `keta`, `shousuu` |
+| Many numbers in one machine instruction | ✅ shared | `taba` |
 | Text: stray bytes, every encoding, half characters | ✅ shared | `namamoji`, `yomikae` |
 | Tables in order, classes, patterns, memory | ✅ shared | `sekijun`, `yobisaki`, `moyou`, `kiokuiki` |
 | A parse kept under the hash of its text; a form made into a value | ✅ shared | `kura`, `kumiki` |

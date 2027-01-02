@@ -677,6 +677,23 @@ def float_rem(a, b)
   end
 end
 
+@doc """
+float_div: a quotient as IEEE 754 has it: a division by zero is an infinity, or not a number.
+
+    float_div(1.0, 2.0) #=> 0.5
+"""
+def float_div(a, b)
+  if b != 0.0
+    a / b
+  elsif a == 0.0 or a != a
+    INFINITE - INFINITE
+  elsif below_zero?(a) != below_zero?(b)
+    INFINITE * -1.0
+  else
+    INFINITE
+  end
+end
+
 INFINITE = 1.0e308 * 10.0
 
 def below_zero?(x)
@@ -1123,4 +1140,14 @@ test "a number is read from its bytes, least first, its top bit the sign of a fu
     (at) -> word_at(bytes, at[0], at[1]) rescue :refused,
     [[9, 1], [2, 8], [-1, 1]]
   ) == %i[refused refused refused]
+end
+
+test "a division by zero has the sign of both sides, and nothing by nothing is no number"
+  none = 0.0 * -1.0
+  assert map((b) -> float_div(1.0, b), [0.0, none]) ==
+    [INFINITE, INFINITE * -1.0]
+  assert float_div(-1.0, none) == INFINITE
+  nan = float_div(0.0, 0.0)
+  assert nan != nan
+  assert float_div(-6.0, 4.0) == -1.5
 end

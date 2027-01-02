@@ -4,9 +4,9 @@ shousuu (小数, a decimal fraction): a Float as decimal digits, for any guest l
     fixed(2.5, 0) #=> "2"
 """
 
-use("moji", [:repeated])
+use("moji", %i[repeated substring])
 use("retsu", [:last])
-use("tsugiki/haba", %i[bits_of exponent])
+use("tsugiki/haba", %i[below_zero? bits_of exponent])
 use("tsugiki/keta", %i[compared plus raised_to shared text_of times up])
 
 @doc """
@@ -167,6 +167,66 @@ def told(digits, at)
   else
     [join(digits, ""), at]
   end
+end
+
+@doc """
+spelled: a Float in the fewest digits that read back as the same, always with a point or a power of ten, which stands for a size of 1e16 and up and one below 1e-4; the two sizes that are none are inf and NaN.
+
+    map(spelled, [1.0, -0.25, 1.5e16, 0.00001]) #=> ["1.0", "-0.25", "1.5e16", "1e-5"]
+"""
+def spelled(x)
+  if x != x
+    "NaN"
+  elsif below_zero?(x)
+    "-#{size_spelled(x * -1.0)}"
+  else
+    size_spelled(x)
+  end
+end
+
+def size_spelled(x)
+  if x > 1.7976931348623157e308
+    "inf"
+  else
+    [digits, at] = shortest(x)
+    size = length(digits)
+    if at > 15 or at < -4
+      more = if size > 1
+        ".#{substring(digits, 1, size)}"
+      else
+        ""
+      end
+      "#{substring(digits, 0, 1)}#{more}e#{at}"
+    elsif at < 0
+      "0.#{repeated("0", -at - 1)}#{digits}"
+    elsif size <= at + 1
+      "#{digits}#{repeated("0", at + 1 - size)}.0"
+    else
+      "#{substring(digits, 0, at + 1)}.#{substring(digits, at + 1, size)}"
+    end
+  end
+end
+
+test "a Float is spelled in the fewest digits, and its power of ten stands at both ends"
+  assert map(
+    spelled,
+    [
+      1000000000000000.0,
+      9999999999999998.0,
+      10000000000000000.0,
+      123456789012345680.0,
+      100.0
+    ]
+  ) ==
+    %w[1000000000000000.0 9999999999999998.0 1e16 1.2345678901234568e17 100.0]
+  assert map(spelled, [0.0001, 0.000123, 0.00009999, 5.0e-324, 0.1 + 0.2]) ==
+    %w[0.0001 0.000123 9.999e-5 5e-324 0.30000000000000004]
+end
+
+test "zero keeps its sign, and what is no size has a name"
+  wide = 1.0e308 * 10.0
+  assert map(spelled, [0.0, 0.0 * -1.0, wide, wide * -1.0, wide - wide]) ==
+    %w[0.0 -0.0 inf -inf NaN]
 end
 
 test "a tie goes to the even digit, and what only looks like a tie does not"

@@ -68,6 +68,41 @@ def half_mul(a, b)
 end
 
 @doc """
+mul_high: the high 64 bits of the product of two unsigned numbers, whose low ones wrap_mul answers.
+
+    mul_high(-1, -1) #=> -2
+    mul_high(3, 4) #=> 0
+"""
+def mul_high(a, b)
+  al = bit_and(a, MASK)
+  ah = shift_right_logical(a, 32)
+  bl = bit_and(b, MASK)
+  bh = shift_right_logical(b, 32)
+  low = shift_right_logical(half_mul(al, bl), 32)
+  one = wrap_add(half_mul(ah, bl), low)
+  two = wrap_add(half_mul(al, bh), bit_and(one, MASK))
+  top = wrap_add(half_mul(ah, bh), shift_right_logical(one, 32))
+  wrap_add(top, shift_right_logical(two, 32))
+end
+
+@doc """
+word_at: the unsigned number that size bytes of a list hold from place i on, the least byte first: 1, 2, 4 or 8 of them, eight as their 64 bits. Bytes the list does not have are refused.
+
+    word_at([1, 2, 0, 0, 9], 0, 4) #=> 513
+    (word_at([1, 2], 1, 2) rescue :refused) #=> :refused
+"""
+def word_at(bytes, i, size)
+  if i < 0 or i + size > count(bytes)
+    trap("index out of bounds")
+  end
+  reduce(
+    (n, k) -> bit_or(shift_left(n, 8), nth(i + size - 1 - k, bytes)),
+    0,
+    range(size)
+  )
+end
+
+@doc """
 below: whether `a` is less than `b`, both unsigned.
 
     below(1, -1) #=> true
@@ -1041,4 +1076,24 @@ test "a product and a sum are rounded once"
   assert fused("f64", 1.0e300, 2.0, 1.0) == 2.0e300
   assert fused("f64", 2.0, 1.0e300, 1.0) == 2.0e300
   assert fused("f32", 0.1, 10.0, 1.0) == 2.0
+end
+
+test "the high half of a product is the product shifted down, checked by its parts"
+  assert mul_high(shift_left(1, 63), 2) == 1
+  assert mul_high(-1, 2) == 1
+  assert mul_high(1_311_768_467_463_790_320, 16) == 1
+  assert mul_high(0, -1) == 0
+  assert mul_high(shift_left(3, 32), shift_left(5, 32)) == 15
+end
+
+test "a number is read from its bytes, least first, its top bit the sign of a full one"
+  bytes = [255, 0, 1, 2, 3, 4, 5, 6, 128]
+  assert word_at(bytes, 0, 1) == 255
+  assert word_at(bytes, 1, 2) == 256
+  assert word_at(bytes, 1, 8) < 0
+  assert word_at(bytes, 0, 8) == 433_757_350_076_154_111
+  assert map(
+    (at) -> word_at(bytes, at[0], at[1]) rescue :refused,
+    [[9, 1], [2, 8], [-1, 1]]
+  ) == [:refused, :refused, :refused]
 end

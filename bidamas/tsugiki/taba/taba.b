@@ -152,20 +152,26 @@ def loaded(t, n, bytes, at)
 end
 
 @doc """
-stored: bytes with lanes written over them from `at` on, the low byte of each first.
+stored: bytes with lanes, or one number, written over them from `at` on, the low byte of each first. Of a number too wide for its kind the low bytes are written.
 
     stored("u16", [9, 9, 9, 9], 1, [256]) #=> [9, 0, 1, 9]
+    stored("u16", [9, 9, 9, 9], 1, 256) #=> [9, 0, 1, 9]
 """
 def stored(t, bytes, at, v)
+  lanes = if list?(v)
+    v
+  else
+    [v]
+  end
   put_part(
     "u8",
     bytes,
     at,
-    if t == "u8"
+    if t == "u8" and list?(v)
       v
     else
       flat_map(
-        v,
+        lanes,
         fn(x)
           word = word_of(t, x)
           map(
@@ -592,6 +598,10 @@ test "a read or a write past either end is a fault"
   assert (part("u8", 2, [1, 2, 3], -1) rescue :fault) == :fault
   assert (loaded("u32", 1, [1, 2, 3], 0) rescue :fault) == :fault
   assert (stored("u8", [1], 1, [2]) rescue :fault) == :fault
+  assert stored("u8", [1, 2], 1, 259) == [1, 3]
+  assert stored("u64", splat("u8", 9, 7), 1, -2) ==
+    [7, 254, 255, 255, 255, 255, 255, 255, 255]
+  assert (stored("u32", [1, 2, 3, 4], 1, 5) rescue :fault) == :fault
   assert (lane_at("u8", [1, 2], 2) rescue :fault) == :fault
   assert (made("u8", 3, [1, 2]) rescue :fault) == :fault
   assert (slid("u8", [1, 2], [3, 4], 3) rescue :fault) == :fault

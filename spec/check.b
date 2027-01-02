@@ -24,6 +24,9 @@ def found()
   )
 end
 
+@doc """
+GUEST_WORDS: The words that belong to a guest language and not to this package.
+"""
 GUEST_WORDS = [
   "\"yuketsu/",
   "\"yuketsu\"",
@@ -107,6 +110,9 @@ test "the spec and the code agree"
   assert found == []
 end
 
+@doc """
+main: Compares the code with the spec, prints every difference, and exits by what it found.
+"""
 def main()
   parted = found
   write_stdout(unlines(verdict(parted, owed)))

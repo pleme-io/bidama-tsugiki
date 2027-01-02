@@ -544,7 +544,7 @@ tsugiki (接ぎ木, a graft): what any language needs to run on blue, whatever i
 | `tsugiki::taba::part(_t, n, xs, at)` |  |  |  | part: lanes read from a list of numbers of their kind, from `at` on. |
 | `tsugiki::taba::put_part(_t, xs, at, v)` |  |  |  | put_part: a list with lanes written over it from `at` on. |
 | `tsugiki::taba::loaded(t, n, bytes, at)` |  |  |  | loaded: lanes read from bytes, the low byte of each first. |
-| `tsugiki::taba::stored(t, bytes, at, v)` |  |  |  | stored: bytes with lanes written over them from `at` on, the low byte of each first. |
+| `tsugiki::taba::stored(t, bytes, at, v)` |  |  |  | stored: bytes with lanes, or one number, written over them from `at` on, the low byte of each first. Of a number too wide for its kind the low bytes are written. |
 | `tsugiki::taba::word_of(t, x)` |  |  |  |  |
 | `tsugiki::taba::of_word(t, n)` |  |  |  |  |
 | `tsugiki::taba::lanes(op, t, wraps, a, b)` |  |  |  | lanes: an operator over two bundles, or over a bundle and one number for every lane. A comparison answers marks. A sum that does not fit is a fault, or wraps where `wraps` says so. |

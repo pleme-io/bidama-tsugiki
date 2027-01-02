@@ -14,7 +14,7 @@ Computed from each package's files and its `Bluefile.lock`, never claimed; `gen/
 | package | docs | tests | reach | heni | conformance | model-eval |
 |---|---|---|---|---|---|---|
 | [`shiyou`](#shiyou) | 2/2 | 0 | — | — | 3/3 | — |
-| [`tsugiki`](#tsugiki) | 372/714 | 229 | — | — | 3/3 | — |
+| [`tsugiki`](#tsugiki) | 373/714 | 229 | — | — | 3/3 | — |
 
 ## shiyou
 
@@ -134,7 +134,7 @@ tsugiki (接ぎ木, a graft): what any language needs to run on blue, whatever i
 | `tsugiki::haba::two_to(n)` |  |  |  |  |
 | `tsugiki::haba::even_floor(q)` |  |  |  |  |
 | `tsugiki::haba::clamped(t, x)` |  |  |  | clamped: a float past the 64-bit range as the nearest integer of type `t`. |
-| `tsugiki::haba::turned(bits, left, a, by)` |  |  |  |  |
+| `tsugiki::haba::turned(bits, left, a, by)` |  |  |  | turned: the low bits of a number turned left or right by a distance, what leaves one end coming in at the other. |
 | `tsugiki::haba::number_bits(text)` |  |  |  | number_bits: the 64 bits a written number stands for, in base ten, sixteen, eight or two. |
 | `tsugiki::haba::digits_in(base, cs)` |  |  |  |  |
 | `tsugiki::haken::itself(keep, package, words)` |  |  |  | itself: the words that run a guest program again on this same blue: a small program kept in the folder `keep` that calls the `main` of `package`, then the words for it. |

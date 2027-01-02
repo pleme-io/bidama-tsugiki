@@ -623,6 +623,12 @@ def played(t, ball, say, who)
   end
 end
 
+test "where no thread has a stack of its own nothing stops, and a game with no turn left is over"
+  k = ticking
+  assert gone_aside(waiting(() -> true, nil, false)) == false
+  assert played(k.t, cell(0), (x) -> x, {name: :ping, mine: 2, left: 0}) == 0
+end
+
 test "a thread waits in the body of a loop, in a cleanup and while it gathers a list"
   k = ticking
   stops_anywhere(k.t)

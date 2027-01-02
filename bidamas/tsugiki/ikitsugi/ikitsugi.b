@@ -1011,6 +1011,23 @@ test "a fault goes to the guard that stands ready"
   assert r == :mine
 end
 
+test "a guard taken down no longer answers, and the thread that ran before is the one that runs again"
+  before = cell_get(NOW)
+  kind = begin
+    now(
+      fn(k)
+        guarded((e) -> k(e.kind))
+        unguarded
+        raise(:mine, "why")
+      end
+    )
+  rescue e
+    e.kind
+  end
+  assert kind == :mine
+  assert cell_get(NOW) == before
+end
+
 test "the last effect of a function runs in the same turn as what comes before it"
   text = join(
     [

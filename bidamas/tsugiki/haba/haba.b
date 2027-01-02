@@ -416,7 +416,23 @@ def nearest(t, op, a, b)
 end
 
 @doc """
-converted: a number of type `from` as one of type `to`.
+held_in: a whole number, or the end of a type nearest to it.
+
+    [held_in("u8", 300), held_in("u8", -3), held_in("i8", 7)] #=> [255, 0, 7]
+"""
+def held_in(t, n)
+  [least, most] = limits(t)
+  if n < least
+    least
+  elsif t != "u64" and n > most
+    most
+  else
+    n
+  end
+end
+
+@doc """
+converted: a number of type `from` as one of type `to`: a whole number keeps its low bits, and a double becomes the nearest number that fits, or 0 where it is no number.
 
     converted("i64", "u8", 300) #=> 44
 """
@@ -439,12 +455,15 @@ def converted(from, to, x)
         (x >= 9200000000000000000.0 or x <= -9200000000000000000.0)
       clamped(to, x)
     elsif float?(x)
-      to_int(
-        if x < 0
-          ceiling(x)
-        else
-          floor(x)
-        end
+      held_in(
+        to,
+        to_int(
+          if x < 0
+            ceiling(x)
+          else
+            floor(x)
+          end
+        )
       )
     else
       x
@@ -1015,6 +1034,14 @@ test "a number moves between its types as C and Rust move it"
   assert converted("f64", "u64", 9223372036854776000.0) == SMALLEST
   assert converted("f64", "i32", -2.5) == -2
   assert converted("f64", "i32", 2.5) == 2
+  ends = (x) -> map((t) -> converted("f64", t, x), %w[i32 u32 i16 u16 i8 u8])
+  assert ends(-3.9) == [-3, 0, -3, 0, -3, 0]
+  assert ends(200.5) == [200, 200, 200, 200, 127, 200]
+  assert ends(70000.5) == [70000, 70000, 32767, 65535, 127, 255]
+  assert ends(-5000000000.0) == [-2_147_483_648, 0, -32768, 0, -128, 0]
+  assert converted("f64", "u64", -3.9) == 0
+  assert converted("f64", "u64", 5000000000.0) == 5_000_000_000
+  assert converted("i64", "u8", -3) == 253
 end
 
 test "a float past the range of an integer is that type's own limit"

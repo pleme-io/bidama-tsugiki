@@ -770,17 +770,24 @@ def clamped(t, x)
   end
 end
 
+@doc """
+turned: the low bits of a number turned left or right by a distance, what leaves one end coming in at the other.
+
+    [turned(8, true, 129, 1), turned(64, true, 1, 62), turned(64, false, 2, 1)] #=> [3, 4_611_686_018_427_387_904, 1]
+    [turned(64, true, 5, 0), turned(32, false, 1, 32)] #=> [5, 1]
+"""
 def turned(bits, left, a, by)
   back = bit_and(by, bits - 1)
-  k = if left
+  k = if left or back == 0
     back
   else
     bits - back
   end
-  bit_and(
-    bit_or(shift_left(a, k), shift_right_logical(a, bits - k)),
-    shift_left(1, bits) - 1
-  )
+  if k == 0
+    fit(bits, false, a)
+  else
+    fit(bits, false, bit_or(shift_left(a, k), shift_right_logical(a, bits - k)))
+  end
 end
 
 @doc """

@@ -59,6 +59,24 @@ one, a repair made for one guest language reaches every other.
 4. **Run its own tests.** They are the specification. Compare output byte for byte with the real compiler.
 5. **Replace the machine by name.** Write a layer in the guest language over the few functions that touch memory or the kernel.
 6. **Freeze last.** The frozen program starts at once.
+7. **Cast, for speed.** Write the guest's source as blue source with a type on every name, and let blue compile it.
+
+## Cast: the guest's source as blue source
+
+The VM runs any program of the guest. A cast is the second way: fewer programs, machine speed.
+Blood's is `yuketsu/hagane`, and its plan is the worked example
+([CAST.md](https://github.com/pleme-io/bidama-yuketsu/blob/main/docs/CAST.md)).
+
+| Rule | Why |
+|---|---|
+| One part decides what the source means, and the VM and the cast both ask it | two readers of one language drift apart |
+| Start at `main`, and cast only what it asks for, once for each choice of types | the library is large, and a program uses little of it |
+| Write down every promise the source makes: the size of a number, who changes a list | the compiler reads it as a fact. Blood's `[u8]` written as a list of any Int cost `lz4` eight bytes for each byte |
+| A form with no meaning is refused by its name, and a count of those names is the work list | a guess is a wrong answer that looks right |
+| Compare three ways: the guest's own build, blue interpreted, blue compiled | the first tells a wrong cast, the second a wrong compiler |
+| Ask the guest's build about the edges of each number before you write the rule | Blood's `@overflow(wrap)` also turns conversions round, and we learned it from a fault in `lz4` |
+| A speed-up is a pass on blue's tree, in `kuzushi`, and names no guest | the next language has it on its first day |
+| A number for speed is the guest's own source, the same bytes out, one machine, one load | see [Blood's table](https://github.com/pleme-io/blue/blob/main/docs/BLOOD.md) |
 
 ## Traps we paid for
 
@@ -72,4 +90,7 @@ one, a repair made for one guest language reaches every other.
 | Text with control characters froze wrong, so one file gave 55 of 110 frozen and 108 live | run a sample live and frozen before a full count |
 | A judge skipped every program that needs the real library, and was green | declare the library as a tool of the check, and count what ran |
 | One process judged 57 programs and took 13 GB | one process for each program |
+| A guest's variable was named `inf`, and came back as a number | give such names another until blue's reader is repaired |
+| A constant made by a call could not be read inside a definition when compiled | cast it as a function that takes nothing |
+| A test for a cast passed with the rule taken out | break each rule once on purpose, and see its test go red |
 | A test asked for `/bin/echo`, and this machine keeps it elsewhere | `mochimono::found_here`, on by default, with a switch |

@@ -96,7 +96,7 @@ def word_at(bytes, i, size)
     trap("index out of bounds")
   end
   reduce(
-    (n, k) -> bit_or(shift_left(n, 8), nth(i + size - 1 - k, bytes)),
+    (n, k) -> bit_or(shift_left(n, 8), bytes[i + size - 1 - k]),
     0,
     range(size)
   )
@@ -1095,5 +1095,5 @@ test "a number is read from its bytes, least first, its top bit the sign of a fu
   assert map(
     (at) -> word_at(bytes, at[0], at[1]) rescue :refused,
     [[9, 1], [2, 8], [-1, 1]]
-  ) == [:refused, :refused, :refused]
+  ) == %i[refused refused refused]
 end
